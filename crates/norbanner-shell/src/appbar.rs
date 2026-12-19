@@ -245,11 +245,16 @@ fn placed(edge: Edge, got: RECT, screen: RECT, thickness: i32) -> bool {
 
 pub struct AppBar {
     hwnd: HWND,
+    callback: u32,
+    /// Whether the hidden window is currently registered with Explorer.
+    registered: bool,
     /// The rectangle the system last accepted for this bar, wherever it
     /// stacked it.
     placed: Option<RECT>,
-    /// Other AppBars take the whole edge and this strip got no room; the edge
-    /// is still reserved, so it must not be overwritten with SPI_SETWORKAREA.
+    /// Another AppBar holds this edge: on the bar's edge it pushed our strip
+    /// inward (stacked); on a frame edge we stepped aside for it (yielded).
+    /// The edge is reserved by that bar, so it must not be overwritten with
+    /// SPI_SETWORKAREA.
     covered: bool,
 }
 
@@ -258,33 +263,90 @@ impl AppBar {
     /// using `callback`, with the notification code in `wParam`.
     #[must_use]
     pub fn register(hwnd: HWND, callback: u32) -> Option<Self> {
+        let mut appbar = Self {
+            hwnd,
+            callback,
+            registered: false,
+            placed: None,
+            covered: false,
+        };
+        appbar.ensure_registered().then_some(appbar)
+    }
+
+    /// Registers the hidden window with Explorer if it is not registered
+    /// (after a strip was withdrawn to yield its edge).
+    fn ensure_registered(&mut self) -> bool {
+        if self.registered {
+            return true;
+        }
         let mut data = APPBARDATA {
             cbSize: size_of::<APPBARDATA>() as u32,
-            hWnd: hwnd,
-            uCallbackMessage: callback,
+            hWnd: self.hwnd,
+            uCallbackMessage: self.callback,
             ..Default::default()
         };
         // SAFETY: `data` is a valid APPBARDATA with its size initialized.
-        let registered = unsafe { SHAppBarMessage(ABM_NEW, &mut data) } != 0;
-        registered.then_some(Self {
-            hwnd,
-            placed: None,
-            covered: false,
-        })
+        let ok = unsafe { SHAppBarMessage(ABM_NEW, &mut data) } != 0;
+        self.registered = ok;
+        ok
+    }
+
+    /// Takes our strip off the edge (unregisters the hidden AppBar) and
+    /// remembers the edge as held by another bar.
+    fn withdraw(&mut self) {
+        if self.registered {
+            let mut data = APPBARDATA {
+                cbSize: size_of::<APPBARDATA>() as u32,
+                hWnd: self.hwnd,
+                ..Default::default()
+            };
+            // SAFETY: `data` is a valid APPBARDATA with its size initialized.
+            unsafe { SHAppBarMessage(ABM_REMOVE, &mut data) };
+            self.registered = false;
+        }
+        self.placed = None;
+        self.covered = true;
     }
 
     /// Reserves a strip `thickness` pixels deep along `edge` of monitor
-    /// `screen`. Another AppBar on the same edge (the Windows taskbar, another
-    /// dock) makes Windows stack the strip inward; that placement is accepted,
-    /// and [`Self::outer_free`] lets it return to the edge once the other bar
-    /// is gone. Calls the system only when the strip changes because each
-    /// reservation triggers a settings-change notification; repeating it would
-    /// create a loop. Returns whether the strip is reserved (at the edge or
-    /// stacked above another bar).
-    pub fn reserve(&mut self, edge: Edge, screen: RECT, thickness: i32) -> bool {
+    /// `screen`.
+    ///
+    /// `stack` is true for the edge the bar itself sits on: if another AppBar
+    /// already holds it (a dock, the taskbar before it hides), Windows stacks
+    /// our strip above it, and that placement is accepted; [`Self::stacked`]
+    /// and [`Self::outer_free`] let it return to the edge once the other bar
+    /// is gone. On the frame's other edges (`stack` false) the tiny border
+    /// strip yields to the other bar instead: stacking it above a dock left
+    /// the dock's whole height free again when the dock re-registered. Once
+    /// the other bar lets go, the work area grows and the work-area check
+    /// reserves the frame edge again.
+    ///
+    /// Returns whether the edge is covered: ours at the outer edge, stacked
+    /// on the bar's edge, or held by the other AppBar we yielded to. Only a
+    /// real failure asking for the direct work-area fallback returns false.
+    pub fn reserve(&mut self, edge: Edge, screen: RECT, thickness: i32, stack: bool) -> bool {
         let wanted = strip(edge, screen, thickness);
-        if self.placed == Some(wanted) {
+        // Already at the outer edge with the right depth; along the edge it
+        // may be shorter because of a perpendicular bar, which is fine.
+        if self.registered
+            && self.placed.is_some_and(|got| {
+                placed(edge, got, screen, thickness) && granted(edge, got, wanted)
+            })
+        {
             return true;
+        }
+        // On the bar's edge, keep a stacked strip where it is while another
+        // AppBar's window still holds the edge: Explorer may not be reporting
+        // its strip right now (a dock that re-registered with a degenerate
+        // rectangle), and asking again would slip ours to the outer edge and
+        // uncover it.
+        if stack && (self.placed.is_some() || self.covered) && other_on_edge(edge, screen) {
+            return true;
+        }
+        if !self.ensure_registered() {
+            // Nothing can be placed without a registration; an edge yielded
+            // earlier stays covered, anything else needs the fallback.
+            return self.covered && self.placed.is_none();
         }
 
         let mut data = APPBARDATA {
@@ -294,44 +356,44 @@ impl AppBar {
             rc: wanted,
             ..Default::default()
         };
-        // SAFETY: `data` has its size initialized and remains valid for both synchronous calls.
-        let (queried, got, set) = unsafe {
-            SHAppBarMessage(ABM_QUERYPOS, &mut data);
-            let queried = data.rc;
-            // Another bar on the same edge pushes the strip inward, so
-            // preserve its thickness there.
-            data.rc = keep_thickness(edge, data.rc, thickness);
-            let set = SHAppBarMessage(ABM_SETPOS, &mut data) != 0;
-            (queried, data.rc, set)
-        };
+        // SAFETY: `data` has its size initialized and remains valid for both
+        // synchronous calls. Another bar on the same edge pushes the strip
+        // inward, so its thickness is preserved there.
+        unsafe { SHAppBarMessage(ABM_QUERYPOS, &mut data) };
+        data.rc = keep_thickness(edge, data.rc, thickness);
+        let pushed = !granted(edge, data.rc, wanted);
+        if pushed && !stack {
+            // The frame strip steps aside for the bar holding the edge.
+            self.withdraw();
+            return true;
+        }
+        // SAFETY: same valid APPBARDATA.
+        let set = unsafe { SHAppBarMessage(ABM_SETPOS, &mut data) } != 0;
+        let got = data.rc;
         if set && placed(edge, got, screen, thickness) {
-            // A stacked strip is a granted reservation, not a failure:
-            // falling back to SPI_SETWORKAREA here overwrote the work area of
-            // the bar that pushed it (MyDockFinder), which then re-registered
-            // its AppBar above ours and left a whole dock's height unused.
+            // A stacked strip on the bar's edge is a granted reservation, not
+            // a failure: falling back to SPI_SETWORKAREA here overwrote the
+            // work area of the bar that pushed it (MyDockFinder), which then
+            // re-registered its AppBar above ours and left a whole dock's
+            // height unused.
             self.placed = Some(got);
             self.covered = false;
             return true;
         }
-        if set {
-            // The system took the position but our strip has no room on the
-            // monitor: another AppBar holds the whole edge, so it is already
-            // reserved and overwriting the work area would hurt it. Remember
-            // that and try again when that bar lets go.
-            let squeezed = keep_thickness(edge, queried, thickness);
-            if !granted(edge, squeezed, wanted) {
-                self.placed = None;
-                self.covered = true;
-                return true;
-            }
+        if pushed {
+            // Another bar takes the whole edge (our strip got no room on the
+            // monitor): the edge is reserved by that bar, so do not overwrite
+            // its work area; withdraw and try again when it lets go.
+            self.withdraw();
+            return true;
         }
-        // SETPOS failed or gave nothing usable: keep any reservation we had,
-        // and only report failure (for the direct work-area fallback) when we
-        // have none to stand on.
-        self.placed.is_some() || self.covered
+        // SETPOS failed or gave nothing usable without being pushed: keep any
+        // reservation we had, and only report failure (for the direct
+        // work-area fallback) when we have none to stand on.
+        self.placed.is_some() || (self.registered && self.covered)
     }
 
-    /// Whether another AppBar pushed the strip away from the outer edge, or
+    /// Whether another AppBar pushed the strip away from the outer edge or
     /// takes the whole edge, so it should be put back once that bar lets go.
     pub fn stacked(&self, edge: Edge, screen: RECT, thickness: i32) -> bool {
         let wanted = strip(edge, screen, thickness);
@@ -363,6 +425,9 @@ impl AppBar {
 
 impl Drop for AppBar {
     fn drop(&mut self) {
+        if !self.registered {
+            return;
+        }
         let mut data = APPBARDATA {
             cbSize: size_of::<APPBARDATA>() as u32,
             hWnd: self.hwnd,

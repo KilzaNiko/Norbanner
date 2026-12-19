@@ -1883,6 +1883,16 @@ impl App {
             } else {
                 border
             };
+            // Only the strip under the bar itself stacks above another bar
+            // sharing the edge; the frame's other strips yield to it.
+            let bar_edge = (screen.show_bar && self.config.bar.persistent).then_some(
+                match self.config.bar.side {
+                    Side::Left => norbanner_shell::appbar::Edge::Left,
+                    Side::Right => norbanner_shell::appbar::Edge::Right,
+                    Side::Top => norbanner_shell::appbar::Edge::Top,
+                    Side::Bottom => norbanner_shell::appbar::Edge::Bottom,
+                },
+            );
             let s = screen.scale;
             let px = |v: f32| (v * s).round() as i32;
             let reserve = enabled.then(|| Reserve {
@@ -1903,7 +1913,7 @@ impl App {
                     _ => border,
                 }),
             });
-            screen.exclusive.set(screen.rect, reserve, force);
+            screen.exclusive.set(screen.rect, reserve, bar_edge, force);
         }
     }
 
