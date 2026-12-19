@@ -454,6 +454,7 @@ export function App() {
     { section: "sound", label: t.brightness, target: "osd", keywords: "brightness brillo" },
     { section: "sound", label: t.mixer, hint: t.mixerHint, target: "osd", keywords: "mixer mezclador volumen apps" },
     { section: "sound", label: t.osdPosition, hint: t.osdPositionHint, target: "osd", keywords: "position posición borde edge arriba abajo top bottom" },
+    { section: "sound", label: t.volumeIconOpensMixer, hint: t.volumeIconOpensMixerHint, target: "osd", keywords: "volumen volume mixer mezclador icono icon clic click" },
     { section: "panels", label: t.session, hint: t.sessionHint, target: "session", keywords: "session sesion power apagar control centre centro wifi bluetooth temporizador timer bloquear" },
     { section: "desktop", label: t.editDesktop, target: "desktop", keywords: "edit desktop editar escritorio" },
     { section: "desktop", label: t.iconSize, target: "desktop", keywords: "desktop icon size tamaño iconos escritorio" },
@@ -1066,6 +1067,10 @@ export function App() {
             ]}
             onChange={(position) => change({ osd: { position } })} />
         </Row>
+        <SubRow open={config.osd.enableMixer ?? true} label={t.volumeIconOpensMixer} hint={t.volumeIconOpensMixerHint}>
+          <Toggle label={t.volumeIconOpensMixer} checked={config.osd.volumeIconOpensMixer ?? false}
+            onChange={(volumeIconOpensMixer) => change({ osd: { volumeIconOpensMixer } })} />
+        </SubRow>
       </Card>
       <Card id="audio" title={t.audio}>
         <Row label={t.maxVolume}>

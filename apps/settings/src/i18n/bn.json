@@ -138,6 +138,8 @@
   "osdHint": "লেভেল বদলালে ডান প্রান্তে স্লাইডার, বার ডানে থাকলে বাম প্রান্তে।",
   "osdPosition": "প্রান্তে অবস্থান",
   "osdPositionHint": "পয়েন্টার সেখানে রাখলে খোলে; প্রান্তের বাকি অংশ স্ক্রল বারের জন্য খালি থাকে।",
+  "volumeIconOpensMixer": "Open the mixer when clicking the volume icon",
+  "volumeIconOpensMixerHint": "If the volume icon was off in the bar, it is turned on automatically.",
   "osdTop": "উপরে",
   "osdCenter": "মাঝে",
   "osdBottom": "নিচে",

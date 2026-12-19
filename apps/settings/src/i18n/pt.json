@@ -138,6 +138,8 @@
   "osdHint": "Controles quando o nível muda, na borda direita, ou na esquerda se a barra estiver à direita.",
   "osdPosition": "Posição na borda",
   "osdPositionHint": "Deixar o ponteiro ali os abre; o resto da borda fica livre para as barras de rolagem.",
+  "volumeIconOpensMixer": "Open the mixer when clicking the volume icon",
+  "volumeIconOpensMixerHint": "If the volume icon was off in the bar, it is turned on automatically.",
   "osdTop": "Cima",
   "osdCenter": "Centro",
   "osdBottom": "Baixo",

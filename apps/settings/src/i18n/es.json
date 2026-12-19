@@ -138,6 +138,8 @@
   "osdHint": "Deslizadores cuando cambia el nivel, en el borde derecho, o en el izquierdo si la barra está a la derecha.",
   "osdPosition": "Posición en el borde",
   "osdPositionHint": "Dejar el ratón ahí los abre; el resto del borde queda libre para las barras de desplazamiento.",
+  "volumeIconOpensMixer": "Abrir el mezclador al hacer clic en el icono de volumen",
+  "volumeIconOpensMixerHint": "Si el icono de volumen no estaba activado en la barra, se agrega automáticamente.",
   "osdTop": "Arriba",
   "osdCenter": "Centro",
   "osdBottom": "Abajo",

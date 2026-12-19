@@ -111,6 +111,8 @@ export interface Config {
     enabled: boolean; hideDelay: number; enableBrightness: boolean; enableMicrophone: boolean;
     /** Each app's volume beside the main one. */
     enableMixer?: boolean;
+    /** Clicking the bar's volume icon opens the mixer instead of muting. */
+    volumeIconOpensMixer?: boolean;
     /** Where along the edge the sliders come out. */
     position?: "top" | "center" | "bottom";
   };

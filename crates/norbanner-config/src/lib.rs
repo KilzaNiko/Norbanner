@@ -417,6 +417,10 @@ section!(
         enable_microphone: bool = false,
         /// Each app's volume beside the main one, as Windows' mixer.
         enable_mixer: bool = true,
+        /// Clicking the bar's volume icon opens the volume mixer instead of
+        /// muting. While the mixer is enabled this also turns the audio
+        /// status icon on in the bar.
+        volume_icon_opens_mixer: bool = false,
         /// Where along the edge they come out, and so where resting the
         /// pointer opens them: `top`, `center` or `bottom`.
         position: String = "center".into(),
@@ -1016,6 +1020,45 @@ impl Config {
                 }),
             }
         }
+        // Opening the mixer from the bar's volume icon needs that icon on the
+        // bar (and the status icons item showing) for the click to reach it.
+        // Without the mixer nothing is forced.
+        if self.osd.volume_icon_opens_mixer && self.osd.enable_mixer {
+            match self.bar.status_icons.iter_mut().find(|e| e.id == "audio") {
+                Some(entry) => entry.enabled = true,
+                None => {
+                    let at = self
+                        .bar
+                        .status_icons
+                        .iter()
+                        .position(|e| e.id == "lockStatus")
+                        .map_or(0, |i| i + 1);
+                    self.bar.status_icons.insert(
+                        at,
+                        Entry {
+                            id: "audio".to_string(),
+                            enabled: true,
+                        },
+                    );
+                }
+            }
+            match self.bar.entries.iter_mut().find(|e| e.id == "statusIcons") {
+                Some(entry) => entry.enabled = true,
+                None => {
+                    let at = ["clock", "power"]
+                        .iter()
+                        .find_map(|id| self.bar.entries.iter().position(|e| e.id == *id))
+                        .unwrap_or(self.bar.entries.len());
+                    self.bar.entries.insert(
+                        at,
+                        Entry {
+                            id: "statusIcons".to_string(),
+                            enabled: true,
+                        },
+                    );
+                }
+            }
+        }
         // 0.1.96 had depth as a style of its own, always without a card and
         // white unless given a colour.
         let desktop = &mut self.desktop;
@@ -1470,6 +1513,178 @@ mod tests {
         let without = saved(3, false);
         assert_eq!(on(&without).len(), 7);
         assert!(!power(&without));
+    }
+
+    #[test]
+    fn volume_icon_opens_mixer_is_off_by_default_and_round_trips() -> Result<(), serde_json::Error>
+    {
+        let config = Config::default();
+        assert!(!config.osd.volume_icon_opens_mixer);
+        assert!(!config.clone().sanitized().osd.volume_icon_opens_mixer);
+        let mut on = config;
+        on.osd.volume_icon_opens_mixer = true;
+        let saved = serde_json::to_value(&on)?;
+        assert_eq!(saved["osd"]["volumeIconOpensMixer"], true);
+        let loaded: Config = serde_json::from_value(saved)?;
+        assert_eq!(loaded.osd, on.osd);
+        Ok(())
+    }
+
+    #[test]
+    fn opening_the_mixer_from_the_volume_icon_turns_the_audio_icon_on() {
+        let mut config = Config::default();
+        config.osd.volume_icon_opens_mixer = true;
+        assert!(
+            !config
+                .bar
+                .status_icons
+                .iter()
+                .find(|e| e.id == "audio")
+                .is_some_and(|e| e.enabled)
+        );
+        let config = config.sanitized();
+        assert!(
+            config
+                .bar
+                .status_icons
+                .iter()
+                .any(|e| e.id == "audio" && e.enabled)
+        );
+        assert!(
+            config
+                .bar
+                .entries
+                .iter()
+                .any(|e| e.id == "statusIcons" && e.enabled)
+        );
+    }
+
+    #[test]
+    fn the_volume_icon_keeps_its_place_and_missing_ones_join() {
+        // Existing icon: turns on where it was, without reordering the rest.
+        let mut config = Config::default();
+        config.osd.volume_icon_opens_mixer = true;
+        let before: Vec<String> = config
+            .bar
+            .status_icons
+            .iter()
+            .map(|e| e.id.clone())
+            .collect();
+        let config = config.sanitized();
+        let after: Vec<String> = config
+            .bar
+            .status_icons
+            .iter()
+            .map(|e| e.id.clone())
+            .collect();
+        assert_eq!(before, after);
+        let Some(audio) = config.bar.status_icons.iter().position(|e| e.id == "audio") else {
+            panic!("the audio icon should still be listed");
+        };
+        assert!(config.bar.status_icons[audio].enabled);
+        let Some(lock) = config
+            .bar
+            .status_icons
+            .iter()
+            .position(|e| e.id == "lockStatus")
+        else {
+            panic!("the lock indicator should still be listed");
+        };
+        assert_eq!(audio, lock + 1);
+
+        // Missing icon and missing item: both join, on.
+        let mut config = Config::default();
+        config.osd.volume_icon_opens_mixer = true;
+        config.bar.status_icons.retain(|e| e.id != "audio");
+        config.bar.entries.retain(|e| e.id != "statusIcons");
+        let config = config.sanitized();
+        let Some(lock) = config
+            .bar
+            .status_icons
+            .iter()
+            .position(|e| e.id == "lockStatus")
+        else {
+            panic!("the lock indicator should be listed");
+        };
+        assert_eq!(config.bar.status_icons[lock + 1].id, "audio");
+        assert!(config.bar.status_icons[lock + 1].enabled);
+        let Some(statuses) = config
+            .bar
+            .entries
+            .iter()
+            .position(|e| e.id == "statusIcons")
+        else {
+            panic!("the status icons item should join the bar");
+        };
+        assert!(config.bar.entries[statuses].enabled);
+        // Before the clock, where the bar's items put it by default.
+        let Some(clock) = config.bar.entries.iter().position(|e| e.id == "clock") else {
+            panic!("the clock should be listed");
+        };
+        assert!(statuses < clock);
+
+        // No lock status: at the start.
+        let mut config = Config::default();
+        config.osd.volume_icon_opens_mixer = true;
+        config
+            .bar
+            .status_icons
+            .retain(|e| e.id != "audio" && e.id != "lockStatus");
+        let config = config.sanitized();
+        assert_eq!(config.bar.status_icons[0].id, "audio");
+        assert!(config.bar.status_icons[0].enabled);
+
+        // A status icons item the user had switched off comes back on.
+        let mut config = Config::default();
+        config.osd.volume_icon_opens_mixer = true;
+        for entry in &mut config.bar.entries {
+            if entry.id == "statusIcons" {
+                entry.enabled = false;
+            }
+        }
+        assert!(
+            config
+                .sanitized()
+                .bar
+                .entries
+                .iter()
+                .any(|e| e.id == "statusIcons" && e.enabled)
+        );
+    }
+
+    #[test]
+    fn the_volume_icon_option_leaves_the_bar_alone_when_off_or_without_mixer() {
+        let unchanged = |config: &Config| {
+            config
+                .bar
+                .status_icons
+                .iter()
+                .all(|e| e.id != "audio" || !e.enabled)
+                && config
+                    .bar
+                    .entries
+                    .iter()
+                    .all(|e| e.id != "statusIcons" || e.enabled)
+        };
+        let mut config = Config::default();
+        config.bar.entries.retain(|e| e.id != "statusIcons");
+        let off = config.clone().sanitized();
+        assert!(unchanged(&off));
+        assert!(off.bar.entries.iter().all(|e| e.id != "statusIcons"));
+
+        let mut without_mixer = config.clone();
+        without_mixer.osd.enable_mixer = false;
+        without_mixer.osd.volume_icon_opens_mixer = true;
+        let config = without_mixer.sanitized();
+        assert!(unchanged(&config));
+        assert!(config.bar.entries.iter().all(|e| e.id != "statusIcons"));
+        assert!(
+            config
+                .bar
+                .status_icons
+                .iter()
+                .all(|e| e.id != "audio" || !e.enabled)
+        );
     }
 
     #[test]

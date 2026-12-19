@@ -138,6 +138,8 @@
   "osdHint": "Sliders when the level changes, on the right edge, or on the left one if the bar is on the right.",
   "osdPosition": "Position on the edge",
   "osdPositionHint": "Resting the pointer there opens them; the rest of the edge stays free for scroll bars.",
+  "volumeIconOpensMixer": "Open the mixer when clicking the volume icon",
+  "volumeIconOpensMixerHint": "If the volume icon was off in the bar, it is turned on automatically.",
   "osdTop": "Top",
   "osdCenter": "Center",
   "osdBottom": "Bottom",

@@ -138,6 +138,8 @@
   "osdHint": "Curseurs quand le niveau change, sur le bord droit, ou sur le gauche si la barre est à droite.",
   "osdPosition": "Position sur le bord",
   "osdPositionHint": "Laisser le pointeur là les ouvre ; le reste du bord reste libre pour les barres de défilement.",
+  "volumeIconOpensMixer": "Open the mixer when clicking the volume icon",
+  "volumeIconOpensMixerHint": "If the volume icon was off in the bar, it is turned on automatically.",
   "osdTop": "Haut",
   "osdCenter": "Centre",
   "osdBottom": "Bas",

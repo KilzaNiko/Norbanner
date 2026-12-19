@@ -138,6 +138,8 @@
   "osdHint": "स्तर बदलने पर दाएँ किनारे पर स्लाइडर, या बार दाईं ओर हो तो बाएँ किनारे पर।",
   "osdPosition": "किनारे पर स्थिति",
   "osdPositionHint": "पॉइंटर वहाँ रुकने पर खुलते हैं; बाकी किनारा स्क्रॉल बार के लिए खाली रहता है।",
+  "volumeIconOpensMixer": "Open the mixer when clicking the volume icon",
+  "volumeIconOpensMixerHint": "If the volume icon was off in the bar, it is turned on automatically.",
   "osdTop": "ऊपर",
   "osdCenter": "बीच में",
   "osdBottom": "नीचे",

@@ -1227,11 +1227,12 @@ enum Status {
 }
 
 fn statuses(ui: &Ui) -> Vec<Status> {
-    ui.config
-        .bar
-        .status_icons
+    let osd = &ui.config.osd;
+    let force_audio = osd.enabled && osd.enable_mixer && osd.volume_icon_opens_mixer;
+    let icons = &ui.config.bar.status_icons;
+    let mut shown: Vec<Status> = icons
         .iter()
-        .filter(|e| e.enabled)
+        .filter(|e| e.enabled || (force_audio && e.id == "audio"))
         .filter_map(|e| {
             Some(match e.id.as_str() {
                 "lockStatus" if ui.state.caps_lock || ui.state.num_lock => Status::Lock,
@@ -1244,7 +1245,21 @@ fn statuses(ui: &Ui) -> Vec<Status> {
                 _ => return None,
             })
         })
-        .collect()
+        .collect();
+    // Belt and suspenders: the icon the volume mixer option needs shows even
+    // if the saved list has not caught up. In its place when listed but off,
+    // otherwise after the lock indicator (or first).
+    if force_audio
+        && !icons.iter().any(|e| e.id == "audio")
+        && !shown.iter().any(|s| matches!(s, Status::Audio))
+    {
+        let at = shown
+            .iter()
+            .position(|s| matches!(s, Status::Lock))
+            .map_or(0, |i| i + 1);
+        shown.insert(at, Status::Audio);
+    }
+    shown
 }
 
 /// Height of one status row; the battery capsule is taller.
@@ -1461,7 +1476,15 @@ fn status_icons(ui: &mut Ui, rect: Rect, state: &mut BarState, along: Along) {
                     .volume
                     .map_or((0.0, true), |v| (f32::from(v.percent) / 100.0, v.muted));
                 ui.p.icon(volume_icon(percent, muted), cx, cy, t.icon.small, 1.0, a);
-                ui.click(cell, Action::ToggleMute);
+                let osd = &ui.config.osd;
+                // With the mixer and its option on, the icon opens the mixer;
+                // otherwise it mutes as always.
+                let action = if osd.enabled && osd.enable_mixer && osd.volume_icon_opens_mixer {
+                    Action::OpenVolumeMixer
+                } else {
+                    Action::ToggleMute
+                };
+                ui.click(cell, action);
             }
             Status::Microphone => {
                 ui.p.icon(icons::MIC, cx, cy, t.icon.small, 1.0, a);
