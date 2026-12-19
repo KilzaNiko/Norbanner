@@ -135,9 +135,22 @@ impl Icon {
 }
 
 static ICONS: Mutex<Vec<Icon>> = Mutex::new(Vec::new());
+/// Our hidden `Shell_TrayWnd` handle once started, or 0.
+static HOST: AtomicU64 = AtomicU64::new(0);
 /// When the shell last asked apps to show their icons again (ms since the
 /// epoch): that `TaskbarCreated` is its own, not Explorer restarting.
 static ANNOUNCED: AtomicU64 = AtomicU64::new(0);
+
+/// Whether the tray host is the first `Shell_TrayWnd`, so other programs'
+/// `SHAppBarMessage` calls reach it (and `appbar::note_message` sees them).
+pub fn tracking_reliable() -> bool {
+    let host = HOST.load(Ordering::Relaxed);
+    // SAFETY: Read-only lookup of the first window of that class.
+    host != 0
+        && unsafe { FindWindowW(w!("Shell_TrayWnd"), None) }
+            .ok()
+            .is_some_and(|first| first.0 as usize as u64 == host)
+}
 
 fn now_ms() -> u64 {
     SystemTime::now()
@@ -470,6 +483,12 @@ fn forward_appbar(wparam: WPARAM, copy: &COPYDATASTRUCT) -> Option<LRESULT> {
     if size == size_of::<AppBarMsgData64>() {
         // SAFETY: `copy.cbData` equals `size_of::<AppBarMsgData64>()`.
         let mut msg = unsafe { std::ptr::read_unaligned(copy.lpData.cast::<AppBarMsgData64>()) };
+        norbanner_shell::appbar::note_message(
+            msg.message,
+            msg.abd.hwnd as usize,
+            msg.abd.edge,
+            msg.abd.rc,
+        );
         let answer = forward_appbar_shared(
             explorer,
             explorer_pid,
@@ -492,6 +511,12 @@ fn forward_appbar(wparam: WPARAM, copy: &COPYDATASTRUCT) -> Option<LRESULT> {
     if size == size_of::<AppBarMsgData32>() {
         // SAFETY: `copy.cbData` equals `size_of::<AppBarMsgData32>()`.
         let mut msg = unsafe { std::ptr::read_unaligned(copy.lpData.cast::<AppBarMsgData32>()) };
+        norbanner_shell::appbar::note_message(
+            msg.message,
+            msg.abd.hwnd as usize,
+            msg.abd.edge,
+            msg.abd.rc,
+        );
         let answer = forward_appbar_shared(
             explorer,
             explorer_pid,
@@ -593,6 +618,7 @@ impl TrayHost {
             )
             .ok()?
         };
+        HOST.store(hwnd.0 as usize as u64, Ordering::Relaxed);
         let host = Self { hwnd };
         host.keep_first();
         host.announce();
@@ -642,6 +668,7 @@ impl TrayHost {
 
 impl Drop for TrayHost {
     fn drop(&mut self) {
+        HOST.store(0, Ordering::Relaxed);
         // SAFETY: Destroys our own window; apps then reach Explorer again.
         unsafe {
             let _ = DestroyWindow(self.hwnd);

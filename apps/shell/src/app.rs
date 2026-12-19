@@ -1905,10 +1905,24 @@ impl App {
         // but a program that keeps resetting it gets its way for a minute
         // rather than a fight.
         let now = Instant::now();
-        if !self.config.general.reserve_space
-            || self
-                .reservation_repaired
-                .is_some_and(|at| at.elapsed() < Duration::from_secs(1))
+        if !self.config.general.reserve_space {
+            return;
+        }
+        // Strips another AppBar pushed inward go back to the edge once that
+        // bar's window is gone; while it still holds the edge this asks and
+        // does nothing.
+        let mut reseated = false;
+        for screen in &mut self.screens {
+            reseated |= screen.exclusive.reseat();
+        }
+        if reseated {
+            for desk in &mut self.desks {
+                desk.dirty = true;
+            }
+        }
+        if self
+            .reservation_repaired
+            .is_some_and(|at| at.elapsed() < Duration::from_secs(1))
             || self.reservation_paused.is_some_and(|until| now < until)
         {
             return;
