@@ -164,6 +164,8 @@
   "mixerHint": "在主音量旁显示每个应用的音量；点击应用图标可将其静音。",
   "session": "控制中心",
   "sessionHint": "位于栏中您的头像旁：Wi‑Fi、蓝牙、音乐、亮度、音量、计时器和电源按钮。指针经过或点击即可打开。",
+  "confirmPower": "Show a confirmation when shutting down or restarting",
+  "confirmPowerHint": "Ask before shutting down or restarting the computer, in Norbanner's own window.",
   "border": "边框",
   "borderThickness": "粗细",
   "borderRounding": "圆角",

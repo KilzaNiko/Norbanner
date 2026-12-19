@@ -2329,4 +2329,44 @@ const WORDS: &[(&str, [&str; 4])] = &[
             "Procurar de novo",
         ],
     ),
+    (
+        "power_confirm_cancel",
+        ["Cancel", "Cancelar", "Annuler", "Cancelar"],
+    ),
+    (
+        "power_confirm_shutdown_title",
+        [
+            "Shut down the computer?",
+            "¿Apagar el equipo?",
+            "Éteindre l'ordinateur ?",
+            "Desligar o computador?",
+        ],
+    ),
+    (
+        "power_confirm_shutdown_body",
+        [
+            "All apps will close and the computer will turn off.",
+            "Se cerrarán todas las aplicaciones y el equipo se apagará.",
+            "Toutes les applications seront fermées et l'ordinateur s'éteindra.",
+            "Todos os aplicativos serão fechados e o computador será desligado.",
+        ],
+    ),
+    (
+        "power_confirm_restart_title",
+        [
+            "Restart the computer?",
+            "¿Reiniciar el equipo?",
+            "Redémarrer l'ordinateur ?",
+            "Reiniciar o computador?",
+        ],
+    ),
+    (
+        "power_confirm_restart_body",
+        [
+            "All apps will close and the computer will restart.",
+            "Se cerrarán todas las aplicaciones y el equipo se reiniciará.",
+            "Toutes les applications seront fermées et l'ordinateur redémarrera.",
+            "Todos os aplicativos serão fechados e o computador será reiniciado.",
+        ],
+    ),
 ];

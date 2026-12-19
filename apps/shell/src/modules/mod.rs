@@ -6,6 +6,7 @@ pub mod battery;
 pub mod bluetooth;
 pub mod categories;
 pub mod clocks;
+pub mod confirm;
 pub mod dashboard;
 pub mod drip;
 pub mod folder;

@@ -164,6 +164,8 @@
   "mixerHint": "মূল ভলিউমের পাশে প্রতিটি অ্যাপের ভলিউম; অ্যাপের আইকনে ক্লিক করে মিউট করুন।",
   "session": "কন্ট্রোল সেন্টার",
   "sessionHint": "বারে আপনার ছবির পাশে: Wi‑Fi, Bluetooth, সঙ্গীত, উজ্জ্বলতা, ভলিউম, টাইমার ও পাওয়ার বোতাম। পয়েন্টার রাখলে বা ক্লিকে খোলে।",
+  "confirmPower": "Show a confirmation when shutting down or restarting",
+  "confirmPowerHint": "Ask before shutting down or restarting the computer, in Norbanner's own window.",
   "border": "ফ্রেম",
   "borderThickness": "পুরুত্ব",
   "borderRounding": "কোণের গোলাই",

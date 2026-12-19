@@ -49,6 +49,12 @@ pub enum Action {
     /// Opens a web search for this text.
     WebSearch(String),
     Session(session::Action),
+    /// Confirms the shut down or restart the confirmation modal asks about.
+    ConfirmPower,
+    /// Dismisses the shut down or restart confirmation without doing it.
+    CancelPower,
+    /// A hit that only absorbs a click inside a modal card.
+    IgnoreClick,
     /// Starts the control centre's timer for this many minutes.
     TimerStart(u32),
     /// Gives the running timer more minutes.

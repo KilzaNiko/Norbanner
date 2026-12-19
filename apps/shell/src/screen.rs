@@ -1198,7 +1198,8 @@ impl Screen {
         );
 
         let fs = self.fullscreen.value(now);
-        if self.is_fullscreen && fs >= 0.999 && !self.animating(now) {
+        let power_confirm = state.confirm_power.is_some();
+        if self.is_fullscreen && fs >= 0.999 && !self.animating(now) && !power_confirm {
             if !self.hidden {
                 // SAFETY: Hides our own window so the full-screen app can be
                 // presented directly.
@@ -1208,6 +1209,14 @@ impl Screen {
                 self.hidden = true;
             }
             return Ok(());
+        }
+        // The power confirmation shows over a full-screen app too.
+        if power_confirm && self.hidden {
+            // SAFETY: Shows our own window again without focusing it.
+            unsafe {
+                let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
+            }
+            self.hidden = false;
         }
 
         let transparency = &config.appearance.transparency;
@@ -1481,6 +1490,19 @@ impl Screen {
                 let (w, h) = placements.size;
                 crate::modules::overlay::draw(&mut ui, Rect::new(0.0, 0.0, w, h), overlay, now);
             }
+            // The shut down / restart confirmation, over everything and with
+            // the last hits, so it answers before the UI behind it. Every
+            // screen dims; only the main screen shows the card with buttons.
+            if let Some(confirm) = state.confirm_power {
+                let (w, h) = placements.size;
+                crate::modules::confirm::draw(
+                    &mut ui,
+                    Rect::new(0.0, 0.0, w, h),
+                    confirm,
+                    now,
+                    self.primary,
+                );
+            }
         })?;
         self.hits = hits;
         Ok(())
@@ -1504,6 +1526,7 @@ impl Screen {
             || self.desk_ghost.is_some()
             || self.launch_drag.is_some()
             || state.overlay.is_some()
+            || state.confirm_power.is_some()
             || state.notice.is_some()
             || state.timer_done.is_some()
             || state

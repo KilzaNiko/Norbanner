@@ -295,6 +295,8 @@ pub struct SystemState {
     pub shelf: crate::shelf::Shelf,
     /// The intro or the Game Over, while one fills the screens.
     pub overlay: Option<crate::modules::overlay::Overlay>,
+    /// A shut down or restart waiting for the user to confirm it in-shell.
+    pub confirm_power: Option<crate::modules::confirm::Confirm>,
     /// The Wi-Fi panel.
     pub wifi: WifiView,
     /// The Bluetooth panel.

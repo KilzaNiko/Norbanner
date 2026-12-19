@@ -127,7 +127,11 @@ export interface Config {
     /** Where along the edge the sliders come out. */
     position?: "top" | "center" | "bottom";
   };
-  session: { enabled: boolean; dragThreshold: number; hotkey: string };
+  session: {
+    enabled: boolean; dragThreshold: number; hotkey: string;
+    /** Ask before shutting down or restarting, in Norbanner's own UI. */
+    confirmPower?: boolean;
+  };
   services: {
     useTwelveHourClock: boolean; maxVolume: number; audioIncrement: number;
     brightnessIncrement: number; weatherLocation: string; useFahrenheit: boolean;
