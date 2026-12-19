@@ -58,6 +58,8 @@
   "barCenteredHint": "将栏中的项目集中在中间的柔和玻璃岛上，就像程序坞。",
   "barMonitors": "Bar monitors",
   "barMonitorsHint": "Choose which monitors show the bar.",
+  "barDefaultTitle": "Default bar title",
+  "barDefaultTitleHint": "Shown in the active-window spot when no window is open (on the bare desktop). Left blank, it goes back to “Norbanner”.",
   "barMonitorsAll": "All monitors",
   "barMonitorsPrimary": "Primary monitor only",
   "barMonitorsSelected": "Choose monitor(s)",

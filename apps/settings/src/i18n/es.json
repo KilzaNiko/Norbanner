@@ -58,6 +58,8 @@
   "barCenteredHint": "Reúne los elementos de la barra en el centro sobre una isla de cristal suave, como un dock.",
   "barMonitors": "Monitores de la barra",
   "barMonitorsHint": "Elegí en qué monitores se muestra la barra.",
+  "barDefaultTitle": "Nombre por defecto en la barra",
+  "barDefaultTitleHint": "Se muestra en el lugar de la ventana activa cuando no hay ninguna ventana abierta (en el escritorio). Si lo dejás vacío, vuelve a «Norbanner».",
   "barMonitorsAll": "Todos los monitores",
   "barMonitorsPrimary": "Solo monitor principal",
   "barMonitorsSelected": "Elegir monitor/es",

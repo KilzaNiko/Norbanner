@@ -82,6 +82,8 @@ export interface Config {
     persistent: boolean;
     /** Which monitors show the bar, and the chosen ids in `selected` mode. */
     monitors: { mode: BarMonitorMode; selected: string[] };
+    /** What the active-window item reads on the bare desktop; blank uses "Norbanner". */
+    defaultTitle?: string;
     /** Image file for the logo; empty uses Norbanner's. */
     logo: string;
     showOnHover: boolean;

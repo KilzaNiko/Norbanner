@@ -1043,15 +1043,24 @@ fn app_label(ui: &Ui, active: &crate::state::ActiveWindow) -> String {
 }
 
 /// What the active-window entry reads: the active app's name, or the
-/// project's name on the bare desktop, so the bar is never left empty there.
+/// configured desktop title on the bare desktop, so the bar is never left
+/// empty there.
 fn active_label(ui: &Ui) -> String {
-    ui.state
-        .active
-        .as_ref()
-        .map_or_else(|| DESKTOP_LABEL.to_string(), |active| app_label(ui, active))
+    ui.state.active.as_ref().map_or_else(
+        || desktop_label(&ui.config.bar.default_title),
+        |active| app_label(ui, active),
+    )
 }
 
-const DESKTOP_LABEL: &str = "Norbanner";
+/// The desktop title, trimmed; blank falls back to Norbanner's own name.
+fn desktop_label(configured: &str) -> String {
+    let title = configured.trim();
+    if title.is_empty() {
+        norbanner_config::DEFAULT_BAR_TITLE.to_string()
+    } else {
+        title.to_string()
+    }
+}
 
 fn active_window(ui: &mut Ui, rect: Rect, along: Along) {
     let active = ui.state.active.clone();
@@ -1602,6 +1611,15 @@ pub fn power_button(ui: &mut Ui, rect: Rect) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_desktop_label_uses_the_configured_title() {
+        assert_eq!(desktop_label("My PC"), "My PC");
+        assert_eq!(desktop_label("  Mi escritorio  "), "Mi escritorio");
+        // Blank leaves the bar with Norbanner's own name, never empty.
+        assert_eq!(desktop_label(""), norbanner_config::DEFAULT_BAR_TITLE);
+        assert_eq!(desktop_label("   "), norbanner_config::DEFAULT_BAR_TITLE);
+    }
 
     #[test]
     fn many_windows_fit_the_badge() {
