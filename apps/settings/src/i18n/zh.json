@@ -56,6 +56,8 @@
   "side": "位置",
   "barCentered": "居中",
   "barCenteredHint": "将栏中的项目集中在中间的柔和玻璃岛上，就像程序坞。",
+  "barDefaultTitle": "Default bar title",
+  "barDefaultTitleHint": "Shown in the active-window spot when no window is open (on the bare desktop). Left blank, it goes back to “Norbanner”.",
   "barEntries": "项目",
   "entryNames": {
     "logo": "标志（打开启动器）",

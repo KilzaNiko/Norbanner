@@ -24,6 +24,10 @@ use thiserror::Error;
 
 pub const CURRENT_VERSION: u32 = 4;
 
+/// What the bar's active-window item reads on the bare desktop unless the
+/// user picks another [`Bar::default_title`].
+pub const DEFAULT_BAR_TITLE: &str = "Norbanner";
+
 #[derive(Debug, Error)]
 pub enum ConfigError {
     #[error("could not access `{path}`")]
@@ -294,6 +298,9 @@ section!(
         centered: bool = false,
         /// Always shown and reserved; otherwise it slides out on hover.
         persistent: bool = true,
+        /// What the bar's active-window item reads when no window is open
+        /// (the bare desktop). Blank falls back to "Norbanner".
+        default_title: String = DEFAULT_BAR_TITLE.into(),
         /// An image file for the logo at the top (PNG with transparency
         /// works best); empty uses Norbanner's.
         logo: String = String::new(),
@@ -939,6 +946,14 @@ impl Config {
         a.transparency.base = a.transparency.base.clamp(0.0, 1.0);
         a.transparency.layers = a.transparency.layers.clamp(0.0, 1.0);
         self.bar.workspaces.shown = self.bar.workspaces.shown.clamp(1, 20);
+        // The desktop title is trimmed; left blank, it goes back to Norbanner.
+        let title = self.bar.default_title.trim().to_string();
+        self.bar.default_title = if title.is_empty() {
+            DEFAULT_BAR_TITLE.to_string()
+        } else {
+            title
+        };
+
         // Lists saved before an item existed lack it: it joins, switched off,
         // before the clock (or last), so Settings offers it.
         if !self.bar.entries.iter().any(|e| e.id == "weather") {
@@ -1507,5 +1522,27 @@ mod tests {
     fn parses_hex() {
         assert_eq!(parse_hex("#9ccbfb"), Some(0x9ccbfb));
         assert_eq!(parse_hex("zz"), None);
+    }
+    #[test]
+    fn bar_default_title_defaults_trims_and_falls_back() -> Result<(), serde_json::Error> {
+        // Default, and partial files that do not name it yet.
+        assert_eq!(Config::default().bar.default_title, DEFAULT_BAR_TITLE);
+        let legacy: Config = serde_json::from_str(r#"{"bar":{"persistent":false}}"#)?;
+        assert_eq!(legacy.bar.default_title, DEFAULT_BAR_TITLE);
+        // Surrounding spaces are dropped, and the trimmed value round-trips.
+        let parsed: Config = serde_json::from_str(r#"{"bar":{"defaultTitle":"  My PC  "}}"#)?;
+        let config = parsed.sanitized();
+        assert_eq!(config.bar.default_title, "My PC");
+        let saved = serde_json::to_value(&config)?;
+        assert_eq!(saved["bar"]["defaultTitle"], "My PC");
+        let back: Config = serde_json::from_value(saved)?;
+        assert_eq!(back.bar.default_title, "My PC");
+        // Empty or whitespace-only goes back to the project's name.
+        for blank in ["", "   ", "\t\n"] {
+            let mut config = Config::default();
+            config.bar.default_title = blank.into();
+            assert_eq!(config.sanitized().bar.default_title, DEFAULT_BAR_TITLE);
+        }
+        Ok(())
     }
 }

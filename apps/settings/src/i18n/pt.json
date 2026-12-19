@@ -56,6 +56,8 @@
   "side": "Lado",
   "barCentered": "Centralizada",
   "barCenteredHint": "Reúne os itens da barra no centro sobre uma ilha de vidro suave, como um dock.",
+  "barDefaultTitle": "Default bar title",
+  "barDefaultTitleHint": "Shown in the active-window spot when no window is open (on the bare desktop). Left blank, it goes back to “Norbanner”.",
   "barEntries": "Itens",
   "entryNames": {
     "logo": "Logo (abre o lançador)",

@@ -56,6 +56,8 @@
   "side": "ओर",
   "barCentered": "बीच में",
   "barCenteredHint": "बार के आइटम को बीच में एक नरम काँच के द्वीप पर इकट्ठा करता है, डॉक की तरह।",
+  "barDefaultTitle": "Default bar title",
+  "barDefaultTitleHint": "Shown in the active-window spot when no window is open (on the bare desktop). Left blank, it goes back to “Norbanner”.",
   "barEntries": "आइटम",
   "entryNames": {
     "logo": "लोगो (लॉन्चर खोलता है)",

@@ -56,6 +56,8 @@
   "side": "Side",
   "barCentered": "Centered",
   "barCenteredHint": "Gathers the bar's items in the middle on a soft glass island, like a dock.",
+  "barDefaultTitle": "Default bar title",
+  "barDefaultTitleHint": "Shown in the active-window spot when no window is open (on the bare desktop). Left blank, it goes back to “Norbanner”.",
   "barEntries": "Items",
   "entryNames": {
     "logo": "Logo (opens the launcher)",

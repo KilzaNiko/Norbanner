@@ -73,6 +73,8 @@ export interface Config {
     /** Items gathered in the middle on a glass island. */
     centered?: boolean;
     persistent: boolean;
+    /** What the active-window item reads on the bare desktop; blank uses "Norbanner". */
+    defaultTitle?: string;
     /** Image file for the logo; empty uses Norbanner's. */
     logo: string;
     showOnHover: boolean;

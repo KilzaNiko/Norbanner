@@ -56,6 +56,8 @@
   "side": "দিক",
   "barCentered": "কেন্দ্রে",
   "barCenteredHint": "বারের আইটেমগুলো মাঝখানে নরম কাচের দ্বীপে একত্র করে, ডকের মতো।",
+  "barDefaultTitle": "Default bar title",
+  "barDefaultTitleHint": "Shown in the active-window spot when no window is open (on the bare desktop). Left blank, it goes back to “Norbanner”.",
   "barEntries": "আইটেম",
   "entryNames": {
     "logo": "লোগো (লঞ্চার খোলে)",

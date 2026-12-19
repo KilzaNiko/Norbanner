@@ -23,6 +23,8 @@ import norbannerLogo from "./assets/norbanner-logo.png";
 export type Section = "wallpaper" | "style" | "look" | "desktop" | "bar" | "panels" | "sound" | "shortcuts" | "performance" | "plugins" | "general" | "about";
 /** Quick choices for the system's main colour (`theme.sourceColor`). */
 const MAIN_COLOURS = ["#d32f2f", "#f57c00", "#fbc02d", "#388e3c", "#00897b", "#1e88e5", "#5e35b1", "#d81b60"];
+/** What the bar reads on the bare desktop when `bar.defaultTitle` is blank. */
+const DEFAULT_BAR_TITLE = "Norbanner";
 
 const SECTIONS: readonly Section[] = ["wallpaper", "style", "look", "desktop", "bar", "panels", "sound", "shortcuts", "performance", "plugins", "general", "about"];
 
@@ -69,6 +71,26 @@ function FontRow({ label, value, onChange }: { label: string; value: string; onC
 }
 
 type ChangeConfig = (patch: Patch<Config>) => void;
+
+/** Text field for the bare-desktop title: keeps the draft while typing even
+ * when the saved config trims it or falls back to "Norbanner", and tidies it
+ * up again when focus leaves. */
+function TitleInput({ label, value, onChange }: { label: string; value: string; onChange: (title: string) => void }) {
+  const [draft, setDraft] = useState(value);
+  const focused = useRef(false);
+  useEffect(() => { if (!focused.current) setDraft(value); }, [value]);
+  return <input className="text-input" value={draft} placeholder={DEFAULT_BAR_TITLE} maxLength={48}
+    aria-label={label} spellCheck={false}
+    onFocus={() => { focused.current = true; }}
+    onChange={(event) => { const next = event.target.value; setDraft(next); onChange(next); }}
+    onBlur={() => {
+      focused.current = false;
+      const trimmed = draft.trim();
+      const next = trimmed === "" ? DEFAULT_BAR_TITLE : trimmed;
+      setDraft(next);
+      if (next !== value) onChange(next);
+    }} />;
+}
 
 /** The switches people reach for most, one click from the top of the app. */
 function QuickActions({ t, config, change }: { t: Texts; config: Config; change: ChangeConfig }) {
@@ -421,6 +443,7 @@ export function App() {
     { section: "bar", label: t.barPersistent, hint: t.barPersistentHint, target: "bar-position", keywords: "bar persistent siempre visible" },
     { section: "bar", label: t.barSide, target: "bar-position", keywords: "bar side position izquierda derecha arriba abajo" },
     { section: "bar", label: t.barCentered, target: "bar-position", keywords: "bar centered centrada" },
+    { section: "bar", label: t.barDefaultTitle, hint: t.barDefaultTitleHint, target: "bar-elements", keywords: "bar name nombre titulo título title default defecto ventana window escritorio activa" },
     { section: "bar", label: t.barLogo, target: "bar-logo", keywords: "logo icon imagen" },
     { section: "bar", label: t.barEntries, target: "bar-elements", keywords: "bar items elementos iconos" },
     { section: "bar", label: t.workspaces, target: "bar-workspaces", keywords: "workspaces escritorios spaces" },
@@ -849,6 +872,10 @@ export function App() {
         </Row>
       </Card>
       <Card id="bar-elements" title={t.barEntries}>
+        <Row label={t.barDefaultTitle} hint={t.barDefaultTitleHint}>
+          <TitleInput label={t.barDefaultTitle} value={config.bar.defaultTitle ?? DEFAULT_BAR_TITLE}
+            onChange={(defaultTitle) => change({ bar: { defaultTitle } })} />
+        </Row>
         {config.bar.entries.some((e) => e.id === "workspaces") && config.bar.entries.some((e) => e.id === "activeWindow") ? (
           <Row label={t.swapAppsName} hint={t.swapAppsNameHint}>
             <button type="button" className="tonal-button" onClick={() => {

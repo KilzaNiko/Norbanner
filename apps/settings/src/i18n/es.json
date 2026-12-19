@@ -56,6 +56,8 @@
   "side": "Lado",
   "barCentered": "Centrada",
   "barCenteredHint": "Reúne los elementos de la barra en el centro sobre una isla de cristal suave, como un dock.",
+  "barDefaultTitle": "Nombre por defecto en la barra",
+  "barDefaultTitleHint": "Se muestra en el lugar de la ventana activa cuando no hay ninguna ventana abierta (en el escritorio). Si lo dejás vacío, vuelve a «Norbanner».",
   "barEntries": "Elementos",
   "entryNames": {
     "logo": "Logo (abre el lanzador)",

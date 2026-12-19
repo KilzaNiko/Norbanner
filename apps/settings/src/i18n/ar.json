@@ -56,6 +56,8 @@
   "side": "الجهة",
   "barCentered": "في المنتصف",
   "barCenteredHint": "يجمع عناصر الشريط في المنتصف على جزيرة زجاجية ناعمة، مثل شريط الإرساء.",
+  "barDefaultTitle": "Default bar title",
+  "barDefaultTitleHint": "Shown in the active-window spot when no window is open (on the bare desktop). Left blank, it goes back to “Norbanner”.",
   "barEntries": "العناصر",
   "entryNames": {
     "logo": "الشعار (يفتح المشغّل)",
