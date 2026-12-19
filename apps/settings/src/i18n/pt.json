@@ -147,6 +147,8 @@
   "mixerHint": "O volume de cada app ao lado do geral; um clique no ícone silencia o app.",
   "session": "Central de controle",
   "sessionHint": "Ao lado da sua foto na barra: Wi‑Fi, Bluetooth, música, brilho, volume, temporizador e os botões de energia. Abre ao passar o ponteiro ou com um clique.",
+  "confirmPower": "Show a confirmation when shutting down or restarting",
+  "confirmPowerHint": "Ask before shutting down or restarting the computer, in Norbanner's own window.",
   "border": "Moldura",
   "borderThickness": "Espessura",
   "borderRounding": "Arredondamento",

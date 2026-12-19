@@ -147,6 +147,8 @@
   "mixerHint": "مستوى صوت كل تطبيق بجانب المستوى العام؛ انقر على أيقونة التطبيق لكتمه.",
   "session": "مركز التحكم",
   "sessionHint": "بجانب صورتك في الشريط: Wi‑Fi وBluetooth والموسيقى والسطوع والصوت والمؤقت وأزرار الطاقة. يفتح عند مرور المؤشر أو بنقرة.",
+  "confirmPower": "Show a confirmation when shutting down or restarting",
+  "confirmPowerHint": "Ask before shutting down or restarting the computer, in Norbanner's own window.",
   "border": "الإطار",
   "borderThickness": "السُمك",
   "borderRounding": "تدوير الزوايا",

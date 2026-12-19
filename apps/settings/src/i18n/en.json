@@ -147,6 +147,8 @@
   "mixerHint": "Each app's volume beside the main one; click an app's icon to mute it.",
   "session": "Control centre",
   "sessionHint": "Beside your picture in the bar: Wi-Fi, Bluetooth, music, brightness, volume, a timer and the power buttons. Opens under the pointer or with a click.",
+  "confirmPower": "Show a confirmation when shutting down or restarting",
+  "confirmPowerHint": "Ask before shutting down or restarting the computer, in Norbanner's own window.",
   "border": "Frame",
   "borderThickness": "Thickness",
   "borderRounding": "Corner rounding",

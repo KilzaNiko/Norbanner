@@ -147,6 +147,8 @@
   "mixerHint": "मुख्य वॉल्यूम के पास हर ऐप का वॉल्यूम; ऐप के आइकन पर क्लिक करके उसे म्यूट करें।",
   "session": "कंट्रोल सेंटर",
   "sessionHint": "बार में आपकी तस्वीर के पास: Wi‑Fi, Bluetooth, संगीत, चमक, वॉल्यूम, टाइमर और पावर बटन। पॉइंटर ले जाने या क्लिक करने पर खुलता है।",
+  "confirmPower": "Show a confirmation when shutting down or restarting",
+  "confirmPowerHint": "Ask before shutting down or restarting the computer, in Norbanner's own window.",
   "border": "फ़्रेम",
   "borderThickness": "मोटाई",
   "borderRounding": "कोने की गोलाई",

@@ -431,6 +431,9 @@ section!(
         drag_threshold: f32 = 30.0,
         /// `ctrl+alt+delete`-free shortcut for the session menu.
         hotkey: String = "ctrl+alt+end".into(),
+        /// Ask for confirmation in Norbanner's own UI before shutting down or
+        /// restarting (not for lock, sleep, hibernate or sign out).
+        confirm_power: bool = true,
     }
 );
 
@@ -1507,5 +1510,22 @@ mod tests {
     fn parses_hex() {
         assert_eq!(parse_hex("#9ccbfb"), Some(0x9ccbfb));
         assert_eq!(parse_hex("zz"), None);
+    }
+    #[test]
+    fn confirm_power_defaults_to_on_and_survives_a_round_trip() -> Result<(), serde_json::Error> {
+        let config = Config::default();
+        assert!(config.session.confirm_power);
+        let saved = serde_json::to_value(&config)?;
+        assert_eq!(saved["session"]["confirmPower"], serde_json::json!(true));
+        let mut off = Config::default();
+        off.session.confirm_power = false;
+        let saved = serde_json::to_value(&off)?;
+        assert_eq!(saved["session"]["confirmPower"], serde_json::json!(false));
+        let back: Config = serde_json::from_value(saved)?;
+        assert_eq!(back.session, off.session);
+        // A file saved before the option exists takes the default.
+        let old: Config = serde_json::from_str(r#"{"session":{"enabled":true}}"#)?;
+        assert!(old.session.confirm_power);
+        Ok(())
     }
 }

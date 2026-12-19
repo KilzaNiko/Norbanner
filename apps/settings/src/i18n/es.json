@@ -147,6 +147,8 @@
   "mixerHint": "El volumen de cada app junto al general; un clic en su icono la silencia.",
   "session": "Centro de control",
   "sessionHint": "Junto a tu foto en la barra: Wi‑Fi, Bluetooth, música, brillo, volumen, temporizador y los botones de apagado. Se abre al pasar el puntero o con un clic.",
+  "confirmPower": "Mostrar mensaje de confirmación al apagar o reiniciar",
+  "confirmPowerHint": "Pide confirmación antes de apagar o reiniciar el equipo, en la propia ventana de Norbanner.",
   "border": "Marco",
   "borderThickness": "Grosor",
   "borderRounding": "Redondeo de esquinas",

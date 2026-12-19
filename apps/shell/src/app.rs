@@ -2404,6 +2404,9 @@ impl App {
         };
         let wallpaper_changed = wallpaper(&config) != wallpaper(&self.config);
         self.config = config;
+        if !self.config.session.confirm_power && self.state.confirm_power.take().is_some() {
+            self.release_confirm_focus();
+        }
         if desktop_changed {
             self.desk_note = None;
             self.sync_desks();
@@ -4435,8 +4438,103 @@ impl App {
 
     // ---- actions -------------------------------------------------------
 
+    /// A session action from the control centre, the launcher or IPC. Shut
+    /// down and restart ask first when `session.confirm_power` is on; once
+    /// confirmed (or when they do not ask) they run as they always did.
+    fn session_action(&mut self, action: shell_session::Action) {
+        // A request already waiting for its answer is not asked again, and no
+        // other session action runs behind the question.
+        if self.state.confirm_power.is_some() {
+            return;
+        }
+        self.perform(Action::CloseDrawers);
+        if self.config.session.confirm_power
+            && crate::modules::confirm::needs_confirmation(action)
+            && self.after_overlay.is_none()
+        {
+            self.state.confirm_power = Some(crate::modules::confirm::Confirm::new(action));
+            self.focus_confirm();
+            self.mark_all_dirty();
+            return;
+        }
+        self.run_session(action);
+    }
+
+    /// Gives the keyboard to the main screen (where the power confirmation's
+    /// card shows) so Esc and Enter reach it even when the control centre was
+    /// only hovered open; without a primary flag, the pointer's screen.
+    fn focus_confirm(&mut self) {
+        let Some(i) = self
+            .screens
+            .iter()
+            .position(|s| s.rect.left == 0 && s.rect.top == 0)
+            .or_else(|| self.pointer_screen())
+        else {
+            return;
+        };
+        let front = tracker::foreground_window();
+        if !self.screens.iter().any(|s| s.id() == front) {
+            self.previous_front = front;
+        }
+        let screen = &mut self.screens[i];
+        screen.set_activatable(true);
+        let (hwnd, id) = (screen.hwnd, screen.id());
+        self.keyboard = Some(id);
+        take_focus(hwnd);
+    }
+
+    /// Lets the keyboard go back to the app it came from when the
+    /// confirmation closes.
+    fn release_confirm_focus(&mut self) {
+        for screen in &mut self.screens {
+            screen.set_activatable(false);
+        }
+        self.keyboard = None;
+        self.return_focus();
+    }
+
+    /// Does a session action now: its Game Over screen first when the
+    /// shutdown animation is on, then Windows' own action.
+    fn run_session(&mut self, action: shell_session::Action) {
+        use crate::modules::overlay::{Farewell, Overlay};
+        let farewell = match action {
+            shell_session::Action::Shutdown => Some(Farewell::Shutdown),
+            shell_session::Action::Reboot => Some(Farewell::Restart),
+            shell_session::Action::Logout => Some(Farewell::Logout),
+            shell_session::Action::Sleep | shell_session::Action::Hibernate => {
+                Some(Farewell::Sleep)
+            }
+            shell_session::Action::Lock => None,
+        };
+        if let Some(farewell) = farewell
+            && self.config.appearance.shutdown_animation
+            && self.after_overlay.is_none()
+        {
+            self.after_overlay = Some(action);
+            self.state.overlay = Some(Overlay::Bye(Instant::now(), farewell));
+            self.mark_all_dirty();
+            return;
+        }
+        if let Err(error) = shell_session::run_with_window(action, self.control) {
+            norbanner_shell::log::line(&format!("session action failed: {error}"));
+        }
+    }
+
     pub fn perform(&mut self, action: Action) {
         let now = Instant::now();
+        // While the power confirmation shows, only its own answers act: clicks
+        // and shortcuts must not reach the UI behind it.
+        if self.state.confirm_power.is_some()
+            && !matches!(
+                action,
+                Action::ConfirmPower
+                    | Action::CancelPower
+                    | Action::IgnoreClick
+                    | Action::Session(_)
+            )
+        {
+            return;
+        }
         match action {
             Action::ToggleLauncher => self.toggle_launcher(),
             Action::ToggleSession => self.toggle_session(),
@@ -4591,33 +4689,21 @@ impl App {
                 self.launcher.selected = index.min(self.launcher.items.len().saturating_sub(1));
                 self.mark_all_dirty();
             }
-            Action::Session(action) => {
-                self.perform(Action::CloseDrawers);
-                // Ending the session: its Game Over screen first, then the
-                // action.
-                use crate::modules::overlay::{Farewell, Overlay};
-                let farewell = match action {
-                    shell_session::Action::Shutdown => Some(Farewell::Shutdown),
-                    shell_session::Action::Reboot => Some(Farewell::Restart),
-                    shell_session::Action::Logout => Some(Farewell::Logout),
-                    shell_session::Action::Sleep | shell_session::Action::Hibernate => {
-                        Some(Farewell::Sleep)
-                    }
-                    shell_session::Action::Lock => None,
-                };
-                if let Some(farewell) = farewell
-                    && self.config.appearance.shutdown_animation
-                    && self.after_overlay.is_none()
-                {
-                    self.after_overlay = Some(action);
-                    self.state.overlay = Some(Overlay::Bye(Instant::now(), farewell));
-                    self.mark_all_dirty();
+            Action::Session(action) => self.session_action(action),
+            Action::ConfirmPower => {
+                let Some(pending) = self.state.confirm_power.take() else {
                     return;
-                }
-                if let Err(error) = shell_session::run_with_window(action, self.control) {
-                    norbanner_shell::log::line(&format!("session action failed: {error}"));
+                };
+                self.release_confirm_focus();
+                self.run_session(pending.action);
+            }
+            Action::CancelPower => {
+                if self.state.confirm_power.take().is_some() {
+                    self.release_confirm_focus();
+                    self.mark_all_dirty();
                 }
             }
+            Action::IgnoreClick => {}
             Action::TimerStart(minutes) => {
                 let total = Duration::from_secs(u64::from(minutes) * 60);
                 self.state.timer = Some(crate::state::Countdown {
@@ -5503,6 +5589,22 @@ impl App {
 
     pub fn handle(&mut self, event: Event) {
         let now = Instant::now();
+        let confirming = self.state.confirm_power.is_some();
+        // While the power confirmation shows, desktop windows stay out of the
+        // way: the modal on the screens owns the pointer.
+        if confirming {
+            let on_desk = match &event {
+                Event::MouseMove { hwnd, .. }
+                | Event::MouseDown { hwnd, .. }
+                | Event::MouseUp { hwnd, .. }
+                | Event::Wheel { hwnd, .. }
+                | Event::Deactivated { hwnd } => self.desk_index(*hwnd).is_some(),
+                _ => false,
+            };
+            if on_desk {
+                return;
+            }
+        }
         // The desktop's own windows.
         match event {
             Event::MouseMove { hwnd, x, y } if let Some(i) = self.desk_index(hwnd) => {
@@ -5521,20 +5623,34 @@ impl App {
             Event::Deactivated { hwnd } if self.desk_index(hwnd).is_some() => {
                 return self.finish_note();
             }
-            Event::Key { vk, ctrl, .. } if self.note_key(vk, ctrl) => return,
-            Event::Char(c) if self.note_char(c) => return,
+            Event::Key { vk, ctrl, .. } if !confirming && self.note_key(vk, ctrl) => return,
+            Event::Char(c) if !confirming && self.note_char(c) => return,
             _ => {}
         }
         match event {
+            // The power confirmation owns the input: shortcuts and typing do
+            // not reach the UI behind it. Enter and Escape are handled by
+            // `key`, and pointer events land on the modal's own hits.
+            Event::SuperTap
+            | Event::Hotkey(_)
+            | Event::Workspace(_)
+            | Event::AppKey { .. }
+            | Event::WinKey(_)
+            | Event::VolumeKey(_)
+            | Event::LanguageKey(_)
+            | Event::Char(_)
+                if confirming => {}
             Event::MouseMove { hwnd, x, y } => {
                 if let Some(i) = self.screen_index(hwnd) {
                     let (lx, ly) = self.screens[i].to_logical(x, y);
-                    if let Some(drag) = self.screens[i].drag {
-                        self.slide(drag, lx, ly);
+                    if !confirming {
+                        if let Some(drag) = self.screens[i].drag {
+                            self.slide(drag, lx, ly);
+                        }
+                        self.drag_pin(i, lx, ly);
+                        self.drag_to_bar(i, lx, ly);
+                        self.drag_from_shelf(i, lx, ly);
                     }
-                    self.drag_pin(i, lx, ly);
-                    self.drag_to_bar(i, lx, ly);
-                    self.drag_from_shelf(i, lx, ly);
                     self.pointer_moved(i, Some((lx, ly)));
                 }
             }
@@ -5546,6 +5662,18 @@ impl App {
                 let screen = &mut self.screens[i];
                 screen.pointer = Some((lx, ly));
                 if right {
+                    return;
+                }
+                if confirming {
+                    // Only the confirmation's own hits answer while it shows.
+                    let hit = screen
+                        .hit_at(lx, ly, |k| matches!(k, HitKind::Click(_)))
+                        .cloned();
+                    screen.pressed = match hit.map(|h| h.kind) {
+                        Some(HitKind::Click(action)) => Some(action),
+                        _ => None,
+                    };
+                    screen.dirty = true;
                     return;
                 }
                 let hit = screen
@@ -5627,6 +5755,32 @@ impl App {
                     return;
                 };
                 let (lx, ly) = self.screens[i].to_logical(x, y);
+                if confirming {
+                    // The modal owns the pointer: let go of any drag and only
+                    // answer its own buttons and scrim.
+                    let screen = &mut self.screens[i];
+                    screen.drag = None;
+                    screen.shelf_drag = None;
+                    screen.bar_drop = None;
+                    screen.desk_ghost = None;
+                    screen.launch_drag = None;
+                    screen.pin_drag = None;
+                    let pressed = screen.pressed.take();
+                    screen.dirty = true;
+                    let released = screen
+                        .hit_at(lx, ly, |k| matches!(k, HitKind::Click(_)))
+                        .and_then(|h| match &h.kind {
+                            HitKind::Click(action) => Some(action.clone()),
+                            _ => None,
+                        });
+                    if !right
+                        && let (Some(pressed), Some(released)) = (pressed, released)
+                        && pressed == released
+                    {
+                        self.perform(pressed);
+                    }
+                    return;
+                }
                 let screen = &mut self.screens[i];
                 screen.drag = None;
                 screen.shelf_drag = None;
@@ -5694,6 +5848,9 @@ impl App {
                 let Some(i) = self.screen_index(hwnd) else {
                     return;
                 };
+                if confirming {
+                    return;
+                }
                 let screen = &self.screens[i];
                 // Wheel coordinates are screen coordinates.
                 let (lx, ly) = screen.to_logical(x - screen.rect.left, y - screen.rect.top);
@@ -6143,6 +6300,16 @@ impl App {
     }
 
     fn key(&mut self, vk: u16, ctrl: bool, shift: bool, win: bool) {
+        // The confirmation owns the keyboard while it shows: Enter confirms,
+        // Escape cancels, and nothing else reaches the UI behind it.
+        if self.state.confirm_power.is_some() {
+            if vk == VK_ESCAPE.0 {
+                self.perform(Action::CancelPower);
+            } else if vk == VK_RETURN.0 {
+                self.perform(Action::ConfirmPower);
+            }
+            return;
+        }
         // Windows owns Win+Arrow for Snap and virtual desktop navigation.
         // Do not let an active keyboard drawer treat those arrows as UI input.
         if is_windows_arrow(vk, win) {
@@ -6668,6 +6835,7 @@ impl App {
     fn rest(&mut self) {
         let now = Instant::now();
         let open = self.state.overlay.is_some()
+            || self.state.confirm_power.is_some()
             || self.screens.iter().any(|s| {
                 s.launcher.wanted || s.dashboard.wanted || s.session.wanted || s.animating(now)
             });
@@ -6892,6 +7060,10 @@ impl App {
 
     /// Opens and closes the drawers that follow the pointer.
     fn hover(&mut self, now: Instant) {
+        // The power confirmation covers the shell: nothing opens behind it.
+        if self.state.confirm_power.is_some() {
+            return;
+        }
         let config = &self.config;
         let scale = config.appearance.anim();
         let rounding = config.border.rounding;
@@ -7413,6 +7585,7 @@ impl App {
         }
         // The intro or the Game Over: every screen, every frame, until it
         // ends; then the session action it was waiting for.
+        let confirming = self.state.confirm_power.is_some();
         if let Some(overlay) = self.state.overlay {
             if overlay.done(now) {
                 match self.after_overlay.take() {
@@ -7433,16 +7606,30 @@ impl App {
                 }
             }
             for screen in &mut self.screens {
-                screen.covered = self.state.overlay.is_some();
+                screen.covered = self.state.overlay.is_some() || confirming;
                 screen.dirty = true;
             }
-            // Enter and Space press PLAY only while Star Play waits.
-            crate::hotkeys::set_star_play(self.state.overlay.is_some_and(|o| o.waiting(now)));
+            // Enter and Space press PLAY only while Star Play waits and no
+            // power confirmation covers it.
+            crate::hotkeys::set_star_play(
+                !confirming && self.state.overlay.is_some_and(|o| o.waiting(now)),
+            );
             animating |= self.state.overlay.is_some();
-            if self.state.overlay.is_none() {
-                for screen in &mut self.screens {
-                    screen.covered = false;
-                }
+        }
+        // The power confirmation keeps every screen covered and redrawing
+        // while it shows: its scrim, fade and hovered buttons.
+        if confirming {
+            for screen in &mut self.screens {
+                screen.covered = true;
+                screen.dirty = true;
+            }
+            animating = true;
+        }
+        // Neither the intro/Game Over nor the confirmation shows: the screens
+        // own only their frame and hits again.
+        if self.state.overlay.is_none() && !confirming {
+            for screen in &mut self.screens {
+                screen.covered = false;
             }
         }
         // The window panel's player: its bars move with the song.
@@ -7490,6 +7677,7 @@ impl App {
                 at.elapsed() < crate::modules::battery::PLUG_SHOWN + Duration::from_millis(150)
             })
             || self.state.notice.is_some()
+            || self.state.confirm_power.is_some()
             || self.state.wifi.scanning
             || self.state.wifi.joining.is_some()
             || self.state.bt_panel.searching
