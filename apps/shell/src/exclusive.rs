@@ -8,7 +8,14 @@
 //!   edge, as deep as the bar or the frame. Explorer recomputes the work
 //!   area by itself now and then (the hour changing, settings, waking), and
 //!   with the AppBars registered it lands on the reserved area instead of
-//!   the whole screen, so maximized windows never go under the bar;
+//!   the whole screen, so maximized windows never go under the bar. On an
+//!   edge another AppBar already holds (a dock, the taskbar), the bar's own
+//!   strip stacks above it, as Windows intends, while the frame's other
+//!   strips yield to it (stacking a 2 px border above a dock made the dock
+//!   reserve its whole height again when it re-registered, leaving a dead
+//!   strip above it). A yielded strip is reserved again by the work-area
+//!   check once the other bar lets go, and the bar's stacked strip is put
+//!   back on the outer edge by `Exclusive::reseat`;
 //! - the work area also set directly with `SPI_SETWORKAREA`, computed from
 //!   the monitor's rectangle, only as a fallback when the AppBars cannot
 //!   reserve an edge. Setting it directly right after a successful AppBar
@@ -23,7 +30,7 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use norbanner_shell::{
-    appbar::{AppBar, Edge},
+    appbar::{self, AppBar, Edge},
     workarea::{self, Reserve},
 };
 use windows::{
@@ -98,32 +105,43 @@ impl Drop for Bar {
 #[derive(Default)]
 pub struct Exclusive {
     bars: Vec<Bar>,
-    current: Option<(RECT, Reserve)>,
+    /// Monitor, strips reserved and (if the bar is shown here) the edge it
+    /// sits on, which is the one that stacks above another bar.
+    current: Option<(RECT, Reserve, Option<Edge>)>,
 }
 
 impl Exclusive {
     /// Reserves `reserve` (physical pixels) on the edges of `monitor`, or
-    /// gives the monitor its own work area back with `None`. `force` sets it
-    /// again even when unchanged (after Windows reset it).
-    pub fn set(&mut self, monitor: RECT, reserve: Option<Reserve>, force: bool) {
+    /// gives the monitor its own work area back with `None`. `bar_edge` is
+    /// the edge the bar itself sits on when this monitor shows it: that strip
+    /// stacks above another bar sharing the edge, while the frame's other
+    /// strips yield to it. `force` sets everything again even when unchanged
+    /// (after Windows reset it).
+    pub fn set(
+        &mut self,
+        monitor: RECT,
+        reserve: Option<Reserve>,
+        bar_edge: Option<Edge>,
+        force: bool,
+    ) {
         let Some(reserve) = reserve else {
             self.bars.clear();
-            if let Some((monitor, _)) = self.current.take() {
+            if let Some((monitor, _, _)) = self.current.take() {
                 workarea::release(monitor);
             }
             return;
         };
-        if !force && self.current == Some((monitor, reserve)) {
+        if !force && self.current == Some((monitor, reserve, bar_edge)) {
             return;
         }
         // The monitor moved or changed size: the old rectangle's saved work
         // area no longer applies.
-        if let Some((old, _)) = self.current
+        if let Some((old, _, _)) = self.current
             && old != monitor
         {
             workarea::release(old);
         }
-        let by_appbars = self.reserve_edges(monitor, reserve, force);
+        let by_appbars = self.reserve_edges(monitor, reserve, force, bar_edge);
         // Explorer computes Windows' snap target from the AppBar strips.
         // Setting the work area directly right after moving them leaves that
         // snap target out of step: Win+Left and Win+Right then do nothing
@@ -135,13 +153,56 @@ impl Exclusive {
             );
             workarea::reserve(monitor, reserve);
         }
-        self.current = Some((monitor, reserve));
+        self.current = Some((monitor, reserve, bar_edge));
+    }
+
+    /// Puts the bar's own strip back on the outer edge of the monitor once
+    /// the AppBar it was stacked above has let go (its window is gone, or its
+    /// dock moved to another edge). Frame strips do not need this: they yield
+    /// to the other bar and the work-area check takes them up again. Returns
+    /// whether the strip moved. Asks the system first without moving
+    /// anything, so a strip that is still stacked stays untouched and no
+    /// notifications are sent.
+    pub fn reseat(&mut self) -> bool {
+        // Without the tray host ahead of Explorer, other programs' AppBar
+        // messages do not pass through us and `other_on_edge` would be blind;
+        // leaving a stacked strip where it is beats uncovering another dock.
+        if !crate::tray_host::tracking_reliable() {
+            return false;
+        }
+        let Some((monitor, reserve, Some(bar_edge))) = self.current else {
+            return false;
+        };
+        let mut moved = false;
+        for bar in &mut self.bars {
+            if bar.edge != bar_edge {
+                continue;
+            }
+            let depth = edge_depth(bar.edge, reserve).max(1);
+            let Some(appbar) = bar.appbar.as_mut() else {
+                continue;
+            };
+            if appbar.stacked(bar.edge, monitor, depth)
+                && !appbar::other_on_edge(bar.edge, monitor)
+                && appbar.outer_free(bar.edge, monitor, depth)
+            {
+                moved |= appbar.reserve(bar.edge, monitor, depth, true);
+            }
+        }
+        moved
     }
 
     /// Registers (or moves) the four edge AppBars, so Explorer's own
     /// recomputing of the work area keeps the reservation. Returns whether
-    /// every edge was granted.
-    fn reserve_edges(&mut self, monitor: RECT, reserve: Reserve, force: bool) -> bool {
+    /// every edge is covered: granted to us (at the outer edge, or stacked on
+    /// the bar's edge) or held by another AppBar the frame strip yielded to.
+    fn reserve_edges(
+        &mut self,
+        monitor: RECT,
+        reserve: Reserve,
+        force: bool,
+        bar_edge: Option<Edge>,
+    ) -> bool {
         if self.bars.is_empty() {
             register_class();
             for edge in [Edge::Left, Edge::Top, Edge::Right, Edge::Bottom] {
@@ -169,12 +230,7 @@ impl Exclusive {
         }
         let mut reserved = self.bars.len() == 4;
         for bar in &mut self.bars {
-            let depth = match bar.edge {
-                Edge::Left => reserve.left,
-                Edge::Top => reserve.top,
-                Edge::Right => reserve.right,
-                Edge::Bottom => reserve.bottom,
-            };
+            let depth = edge_depth(bar.edge, reserve);
             if force || bar.appbar.is_none() {
                 // Explorer may have forgotten the AppBar altogether (it
                 // restarted, or reset its list): asking for a position
@@ -182,10 +238,11 @@ impl Exclusive {
                 bar.appbar = None;
                 bar.appbar = AppBar::register(bar.hwnd, WM_APPBAR);
             }
+            let stack = Some(bar.edge) == bar_edge;
             reserved &= bar
                 .appbar
                 .as_mut()
-                .is_some_and(|appbar| appbar.reserve(bar.edge, monitor, depth.max(1)));
+                .is_some_and(|appbar| appbar.reserve(bar.edge, monitor, depth.max(1), stack));
         }
         reserved
     }
@@ -196,7 +253,7 @@ impl Exclusive {
     /// another program), and then desktop icons and maximized windows go
     /// under the bar.
     pub fn holds(&self) -> bool {
-        let Some((monitor, reserve)) = self.current else {
+        let Some((monitor, reserve, _)) = self.current else {
             return true;
         };
         // SAFETY: Read-only queries.
@@ -215,6 +272,16 @@ impl Exclusive {
             info.rcWork
         };
         holds(monitor, reserve, work)
+    }
+}
+
+/// How deep the reserved strip is on `edge`.
+fn edge_depth(edge: Edge, reserve: Reserve) -> i32 {
+    match edge {
+        Edge::Left => reserve.left,
+        Edge::Top => reserve.top,
+        Edge::Right => reserve.right,
+        Edge::Bottom => reserve.bottom,
     }
 }
 

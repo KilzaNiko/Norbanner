@@ -1874,6 +1874,18 @@ impl App {
             } else {
                 border
             };
+            // Only the strip under the bar itself stacks above another bar
+            // sharing the edge; the frame's other strips yield to it.
+            let bar_edge = self
+                .config
+                .bar
+                .persistent
+                .then_some(match self.config.bar.side {
+                    Side::Left => norbanner_shell::appbar::Edge::Left,
+                    Side::Right => norbanner_shell::appbar::Edge::Right,
+                    Side::Top => norbanner_shell::appbar::Edge::Top,
+                    Side::Bottom => norbanner_shell::appbar::Edge::Bottom,
+                });
             let s = screen.scale;
             let px = |v: f32| (v * s).round() as i32;
             let reserve = enabled.then(|| Reserve {
@@ -1894,7 +1906,7 @@ impl App {
                     _ => border,
                 }),
             });
-            screen.exclusive.set(screen.rect, reserve, force);
+            screen.exclusive.set(screen.rect, reserve, bar_edge, force);
         }
     }
 
@@ -1905,10 +1917,24 @@ impl App {
         // but a program that keeps resetting it gets its way for a minute
         // rather than a fight.
         let now = Instant::now();
-        if !self.config.general.reserve_space
-            || self
-                .reservation_repaired
-                .is_some_and(|at| at.elapsed() < Duration::from_secs(1))
+        if !self.config.general.reserve_space {
+            return;
+        }
+        // On the bar's own edge, a strip another AppBar pushed inward goes
+        // back to the edge once that bar's window is gone; while it still
+        // holds the edge this asks and does nothing.
+        let mut reseated = false;
+        for screen in &mut self.screens {
+            reseated |= screen.exclusive.reseat();
+        }
+        if reseated {
+            for desk in &mut self.desks {
+                desk.dirty = true;
+            }
+        }
+        if self
+            .reservation_repaired
+            .is_some_and(|at| at.elapsed() < Duration::from_secs(1))
             || self.reservation_paused.is_some_and(|until| now < until)
         {
             return;
