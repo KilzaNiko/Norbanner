@@ -13,6 +13,13 @@ export const LYRICS_ANIMATIONS = ["beautiful", "sweep", "word", "line", "fade"] 
 export type LyricsAnimation = typeof LYRICS_ANIMATIONS[number];
 
 export interface Entry { id: string; enabled: boolean }
+export const BAR_MONITOR_MODES = ["all", "primary", "selected"] as const;
+export type BarMonitorMode = typeof BAR_MONITOR_MODES[number];
+/** A connected monitor, as `list_monitors` reports it. */
+export interface MonitorInfo {
+  id: string; name: string; deviceName: string; primary: boolean;
+  width: number; height: number; x: number; y: number; scale: number;
+}
 export const HOVER_EFFECTS = ["lift", "glow", "tile", "none"] as const;
 export type HoverEffect = typeof HOVER_EFFECTS[number];
 export const DESKTOP_ICON_SIZES = ["small", "medium", "large", "custom"] as const;
@@ -73,6 +80,8 @@ export interface Config {
     /** Items gathered in the middle on a glass island. */
     centered?: boolean;
     persistent: boolean;
+    /** Which monitors show the bar, and the chosen ids in `selected` mode. */
+    monitors: { mode: BarMonitorMode; selected: string[] };
     /** Image file for the logo; empty uses Norbanner's. */
     logo: string;
     showOnHover: boolean;
@@ -167,6 +176,8 @@ export type Palette = Record<string, string>;
 
 export const loadConfig = () => invoke<Config>("get_config");
 export const defaultConfig = () => invoke<Config>("default_config");
+/** The connected monitors, with the stable ids `bar.monitors` stores. */
+export const listMonitors = () => invoke<MonitorInfo[]>("list_monitors");
 export const saveConfig = (patch: Patch<Config>) => invoke<Config>("set_config", { patch });
 /** `live`: the animated wallpaper, whose colours count while it plays. */
 export const schemePreview = (theme: Config["theme"], live: string) => invoke<Palette>("scheme_preview", { theme, live });

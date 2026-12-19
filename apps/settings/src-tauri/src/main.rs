@@ -50,6 +50,14 @@ fn default_config() -> Config {
     Config::default()
 }
 
+/// The connected monitors, with their stable ids for `bar.monitors`.
+#[tauri::command]
+async fn list_monitors() -> Vec<norbanner_shell::monitors::Monitor> {
+    tauri::async_runtime::spawn_blocking(norbanner_shell::monitors::list)
+        .await
+        .unwrap_or_default()
+}
+
 /// Merges `patch` (nested objects merge) into `shell.json`.
 #[tauri::command]
 async fn set_config(patch: serde_json::Value) -> Result<Config, String> {
@@ -681,6 +689,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_config,
             default_config,
+            list_monitors,
             set_config,
             get_autostart,
             set_autostart,

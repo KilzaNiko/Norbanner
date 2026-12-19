@@ -284,6 +284,81 @@ section!(BarPopouts {
     status_icons: bool = true,
 });
 
+/// Which monitors show the bar (`bar.monitors.mode`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum BarMonitorsMode {
+    /// Every connected monitor (the default).
+    #[default]
+    All,
+    /// Only Windows' main monitor.
+    Primary,
+    /// The monitors listed in `BarMonitors::selected`.
+    Selected,
+}
+
+section!(
+    /// Which monitors show the bar.
+    BarMonitors {
+        mode: BarMonitorsMode = BarMonitorsMode::All,
+        /// Stable monitor ids (device interface paths such as
+        /// `\\?\DISPLAY#…`, or `\\.\DISPLAY1` when Windows has none) that
+        /// show the bar in `selected` mode.
+        selected: Vec<String> = Vec::new(),
+    }
+);
+
+impl BarMonitors {
+    /// Which of `monitors` (stable id, whether it is Windows' primary one)
+    /// show the bar, in the same order.
+    ///
+    /// In `selected` mode, when none of the chosen monitors is connected
+    /// (or none was chosen), the primary one shows the bar so it never
+    /// disappears; likewise `primary` mode falls back to the first monitor
+    /// if Windows reports no primary flag.
+    #[must_use]
+    pub fn visible(&self, monitors: &[(&str, bool)]) -> Vec<bool> {
+        let primary = || {
+            let mut shown = vec![false; monitors.len()];
+            if let Some(at) = monitors
+                .iter()
+                .position(|&(_, is_primary)| is_primary)
+                .or_else(|| (!monitors.is_empty()).then_some(0))
+            {
+                shown[at] = true;
+            }
+            shown
+        };
+        match self.mode {
+            BarMonitorsMode::All => vec![true; monitors.len()],
+            BarMonitorsMode::Primary => primary(),
+            BarMonitorsMode::Selected => {
+                // Device paths are case-insensitive in Windows.
+                let shown: Vec<bool> = monitors
+                    .iter()
+                    .map(|&(id, _)| {
+                        self.selected
+                            .iter()
+                            .any(|chosen| chosen.eq_ignore_ascii_case(id))
+                    })
+                    .collect();
+                if shown.iter().any(|&on| on) {
+                    shown
+                } else {
+                    primary()
+                }
+            }
+        }
+    }
+
+    /// Whether `monitors` (stable id, primary flag) show the bar on the
+    /// monitor at `index`.
+    #[must_use]
+    pub fn shown_at(&self, monitors: &[(&str, bool)], index: usize) -> bool {
+        self.visible(monitors).get(index).copied().unwrap_or(false)
+    }
+}
+
 section!(
     /// The bar along one screen edge.
     Bar {
@@ -294,6 +369,9 @@ section!(
         centered: bool = false,
         /// Always shown and reserved; otherwise it slides out on hover.
         persistent: bool = true,
+        /// Which monitors show the bar: all (the default), only the main
+        /// one, or the chosen ones.
+        monitors: BarMonitors = BarMonitors::default(),
         /// An image file for the logo at the top (PNG with transparency
         /// works best); empty uses Norbanner's.
         logo: String = String::new(),
@@ -939,6 +1017,13 @@ impl Config {
         a.transparency.base = a.transparency.base.clamp(0.0, 1.0);
         a.transparency.layers = a.transparency.layers.clamp(0.0, 1.0);
         self.bar.workspaces.shown = self.bar.workspaces.shown.clamp(1, 20);
+        // Chosen monitors: trimmed, without blanks or repeats.
+        let mut seen = std::collections::BTreeSet::new();
+        self.bar.monitors.selected = std::mem::take(&mut self.bar.monitors.selected)
+            .into_iter()
+            .map(|id| id.trim().to_string())
+            .filter(|id| !id.is_empty() && seen.insert(id.clone()))
+            .collect();
         // Lists saved before an item existed lack it: it joins, switched off,
         // before the clock (or last), so Settings offers it.
         if !self.bar.entries.iter().any(|e| e.id == "weather") {
@@ -1507,5 +1592,79 @@ mod tests {
     fn parses_hex() {
         assert_eq!(parse_hex("#9ccbfb"), Some(0x9ccbfb));
         assert_eq!(parse_hex("zz"), None);
+    }
+
+    #[test]
+    fn bar_monitors_default_to_every_monitor() {
+        let config = Config::default();
+        assert_eq!(config.bar.monitors.mode, BarMonitorsMode::All);
+        assert!(config.bar.monitors.selected.is_empty());
+        let monitors = [("a", true), ("b", false), ("c", false)];
+        assert_eq!(config.bar.monitors.visible(&monitors), [true, true, true]);
+    }
+
+    #[test]
+    fn bar_monitors_primary_mode_shows_only_the_primary() {
+        let monitors = [("a", false), ("b", true), ("c", false)];
+        let bar = BarMonitors {
+            mode: BarMonitorsMode::Primary,
+            selected: vec!["c".into()],
+        };
+        assert_eq!(bar.visible(&monitors), [false, true, false]);
+        // No primary reported: the first monitor stands in.
+        assert_eq!(bar.visible(&[("a", false), ("b", false)]), [true, false]);
+        assert!(bar.visible(&[]).is_empty());
+    }
+
+    #[test]
+    fn bar_monitors_selected_mode_shows_only_the_chosen_ones_present() {
+        let monitors = [("a", true), ("b", false), ("c", false)];
+        let bar = BarMonitors {
+            mode: BarMonitorsMode::Selected,
+            selected: vec!["B".into(), "c".into(), "gone".into()],
+        };
+        assert_eq!(bar.visible(&monitors), [false, true, true]);
+        // The primary is not forced on when another chosen monitor is here.
+        let only_secondary = BarMonitors {
+            mode: BarMonitorsMode::Selected,
+            selected: vec!["c".into()],
+        };
+        assert_eq!(only_secondary.visible(&monitors), [false, false, true]);
+    }
+
+    #[test]
+    fn bar_monitors_selected_mode_falls_back_to_the_primary() {
+        let monitors = [("a", false), ("b", true), ("c", false)];
+        // Empty list: the bar still shows on the primary.
+        let empty = BarMonitors {
+            mode: BarMonitorsMode::Selected,
+            selected: Vec::new(),
+        };
+        assert_eq!(empty.visible(&monitors), [false, true, false]);
+        // Chosen monitors are all disconnected.
+        let disconnected = BarMonitors {
+            mode: BarMonitorsMode::Selected,
+            selected: vec!["gone".into(), "also-gone".into()],
+        };
+        assert_eq!(disconnected.visible(&monitors), [false, true, false]);
+    }
+
+    #[test]
+    fn bar_monitors_round_trip_and_tidy_selected_ids() -> Result<(), serde_json::Error> {
+        let config: Config = serde_json::from_str(
+            r#"{"bar":{"monitors":{"mode":"selected","selected":[" b ","","b","a"]}}}"#,
+        )?;
+        assert_eq!(config.bar.monitors.mode, BarMonitorsMode::Selected);
+        let config = config.sanitized();
+        assert_eq!(config.bar.monitors.selected, ["b", "a"]);
+        let saved = serde_json::to_value(&config)?;
+        assert_eq!(saved["bar"]["monitors"]["mode"], "selected");
+        assert_eq!(
+            saved["bar"]["monitors"]["selected"],
+            serde_json::json!(["b", "a"])
+        );
+        let back: Config = serde_json::from_value(saved)?;
+        assert_eq!(back.bar.monitors, config.bar.monitors);
+        Ok(())
     }
 }

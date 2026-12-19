@@ -952,3 +952,15 @@ page::before {
 .visual-choice input:checked + .visual-choice-body { box-shadow: 0 0 22px -8px var(--accent-glow), inset 0 1px 0 var(--pane-light); }
 .wallpaper-choice[aria-pressed="true"] .wallpaper-image, .wallpaper-choice[aria-checked="true"] .wallpaper-image { box-shadow: 0 0 18px -4px var(--accent-glow); }
 .theme-card.mine { box-shadow: 0 0 18px -8px var(--accent-glow); }
+
+/* ---- Bar monitor picker ---------------------------------------------- */
+.monitor-picker { display: flex; flex-direction: column; gap: 10px; width: 100%; }
+.monitor-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; width: 100%; }
+.monitor-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; padding: 4px 10px; border-radius: 10px; }
+.monitor-item:hover { background: color-mix(in srgb, var(--m3-on-surface) 5%, transparent); }
+.monitor-check { display: flex; align-items: center; gap: 10px; min-width: 0; cursor: pointer; }
+.monitor-check input { width: 16px; height: 16px; accent-color: var(--m3-primary); flex: none; }
+.monitor-name { font-size: 13px; color: var(--m3-on-surface); overflow-wrap: anywhere; }
+.monitor-detail { font-size: 12px; color: var(--m3-on-surface-variant); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.monitor-missing { display: flex; flex-direction: column; gap: 4px; }
+.monitor-missing .monitor-item { min-height: 30px; }

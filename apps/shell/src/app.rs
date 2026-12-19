@@ -22,7 +22,7 @@ use norbanner_config::{Config, Mode, SchemeSource, Side};
 use norbanner_shell::{
     desktops::{self, WindowDesktops},
     icons::IconImage,
-    launcher as shell_launcher, session as shell_session, shell_link,
+    launcher as shell_launcher, monitors as displays, session as shell_session, shell_link,
     status::{AudioWatch, NetworkWatch},
     sysinfo::Sampler,
     system, taskbar,
@@ -34,7 +34,7 @@ use norbanner_theme::{Theme, Variant};
 use windows::{
     Win32::{
         Foundation::{HANDLE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
-        Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO},
+        Graphics::Gdi::{GetMonitorInfoW, HMONITOR, MONITORINFO},
         System::{
             Com::{COINIT_APARTMENTTHREADED, COINIT_MULTITHREADED, CoInitializeEx},
             DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData},
@@ -45,7 +45,6 @@ use windows::{
         },
         UI::{
             Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent},
-            HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI},
             Input::KeyboardAndMouse::{
                 GetKeyState, SetFocus, VK_BACK, VK_CAPITAL, VK_DOWN, VK_END, VK_ESCAPE, VK_HOME,
                 VK_LEFT, VK_NEXT, VK_NUMLOCK, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_TAB, VK_UP,
@@ -510,44 +509,8 @@ fn numbered(monitors: impl Iterator<Item = isize>) -> Vec<(isize, u32)> {
     list
 }
 
-fn monitors() -> Vec<(isize, RECT, f32)> {
-    unsafe extern "system" fn each(
-        monitor: HMONITOR,
-        _: HDC,
-        _: *mut RECT,
-        data: LPARAM,
-    ) -> windows::core::BOOL {
-        // SAFETY: `data` is the Vec passed below, alive for the enumeration.
-        let list = unsafe { &mut *(data.0 as *mut Vec<(isize, RECT, f32)>) };
-        let mut info = MONITORINFO {
-            cbSize: size_of::<MONITORINFO>() as u32,
-            ..Default::default()
-        };
-        // SAFETY: Read-only queries with valid out-pointers.
-        unsafe {
-            if GetMonitorInfoW(monitor, &mut info).as_bool() {
-                let (mut x, mut y) = (96u32, 96u32);
-                let _ = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut x, &mut y);
-                list.push((
-                    screen::monitor_key(monitor),
-                    info.rcMonitor,
-                    x as f32 / 96.0,
-                ));
-            }
-        }
-        true.into()
-    }
-    let mut list: Vec<(isize, RECT, f32)> = Vec::new();
-    // SAFETY: The callback only writes into `list`.
-    unsafe {
-        let _ = EnumDisplayMonitors(
-            None,
-            None,
-            Some(each),
-            LPARAM(std::ptr::from_mut(&mut list) as isize),
-        );
-    }
-    list
+fn monitors() -> Vec<displays::Monitor> {
+    displays::list()
 }
 
 /// Gives `hwnd` the keyboard even though another app is in front: Windows
@@ -1831,17 +1794,22 @@ impl App {
     /// Creates, moves or removes screens to match the monitors.
     fn sync_screens(&mut self) -> Result<()> {
         let monitors = monitors();
-        let rects: Vec<RECT> = monitors.iter().map(|(_, rect, _)| *rect).collect();
+        let rects: Vec<RECT> = monitors.iter().map(displays::Monitor::rect).collect();
         self.screens
-            .retain(|s| monitors.iter().any(|(m, _, _)| *m == s.monitor));
-        for (monitor, rect, scale) in monitors {
-            if let Some(screen) = self.screens.iter_mut().find(|s| s.monitor == monitor) {
-                if screen.rect != rect || (screen.scale - scale).abs() > f32::EPSILON {
-                    screen.relocate(&self.gpu, rect, scale)?;
+            .retain(|s| monitors.iter().any(|m| m.key == s.monitor));
+        for monitor in monitors {
+            let rect = monitor.rect();
+            if let Some(screen) = self.screens.iter_mut().find(|s| s.monitor == monitor.key) {
+                screen.monitor_id.clone_from(&monitor.id);
+                screen.primary = monitor.primary;
+                if screen.rect != rect || (screen.scale - monitor.scale).abs() > f32::EPSILON {
+                    screen.relocate(&self.gpu, rect, monitor.scale)?;
                 }
             } else {
-                self.screens
-                    .push(Screen::new(&self.gpu, monitor, rect, scale)?);
+                let mut screen = Screen::new(&self.gpu, monitor.key, rect, monitor.scale)?;
+                screen.monitor_id = monitor.id;
+                screen.primary = monitor.primary;
+                self.screens.push(screen);
             }
         }
         // Which edges another monitor continues past.
@@ -1854,7 +1822,48 @@ impl App {
             screen.top_shared = rects.iter().any(|o| o.bottom == r.top && overlaps_h(o));
         }
         self.state.monitors = numbered(self.screens.iter().map(|s| s.monitor));
+        self.apply_bar_monitors();
         Ok(())
+    }
+
+    /// Applies `bar.monitors` to the screens: which ones draw, hit-test and
+    /// reserve the bar. Returns whether any screen changed.
+    fn apply_bar_monitors(&mut self) -> bool {
+        let monitors: Vec<(&str, bool)> = self
+            .screens
+            .iter()
+            .map(|s| (s.monitor_id.as_str(), s.primary))
+            .collect();
+        let shown = self.config.bar.monitors.visible(&monitors);
+        let mut changed = false;
+        for (screen, &show) in self.screens.iter_mut().zip(&shown) {
+            if screen.show_bar != show {
+                screen.show_bar = show;
+                screen.dirty = true;
+                changed = true;
+            }
+            if !show {
+                screen.bar_hovered = false;
+                screen.bar_state.clear();
+                if screen.bar_drop.is_some() || screen.desk_ghost.is_some() {
+                    screen.bar_drop = None;
+                    screen.desk_ghost = None;
+                    screen.dirty = true;
+                }
+            }
+        }
+        if changed {
+            self.mark_desks_dirty();
+        }
+        changed
+    }
+
+    /// Whether the screen at `monitor` shows the bar.
+    fn screen_shows_bar(&self, monitor: isize) -> bool {
+        self.screens
+            .iter()
+            .find(|s| s.monitor == monitor)
+            .is_some_and(|s| s.show_bar)
     }
 
     /// Keeps maximized windows inside the frame.
@@ -1869,7 +1878,7 @@ impl App {
         let border = self.config.border.thickness;
         for screen in &mut self.screens {
             let t = Tokens::for_scale(&self.config, screen.scale);
-            let bar = if self.config.bar.persistent {
+            let bar = if screen.show_bar && self.config.bar.persistent {
                 bar::width(t.bar_inner, border, t.padding.small)
             } else {
                 border
@@ -2418,6 +2427,9 @@ impl App {
         };
         let wallpaper_changed = wallpaper(&config) != wallpaper(&self.config);
         self.config = config;
+        // Which screens show the bar may have changed; do it before the
+        // reservation below so a screen that lost its bar gets the space back.
+        self.apply_bar_monitors();
         if desktop_changed {
             self.desk_note = None;
             self.sync_desks();
@@ -3382,12 +3394,13 @@ impl App {
         let screen = &mut self.screens[i];
         let (w, h) = screen.placements.size;
         let bar = screen.placements.bar_width;
-        let on_bar = match self.config.bar.side {
-            Side::Left => lx < bar,
-            Side::Right => lx > w - bar,
-            Side::Top => ly < bar,
-            Side::Bottom => ly > h - bar,
-        };
+        let on_bar = screen.show_bar
+            && match self.config.bar.side {
+                Side::Left => lx < bar,
+                Side::Right => lx > w - bar,
+                Side::Top => ly < bar,
+                Side::Bottom => ly > h - bar,
+            };
         if on_bar || screen.is_fullscreen || !screen.scene_bare_frame(lx, ly) {
             return false;
         }
@@ -7256,8 +7269,9 @@ impl App {
             ) {
                 screen.dirty = true;
             }
-            // A non-persistent bar slides out on hover.
-            if !config.bar.persistent && config.bar.show_on_hover {
+            // A non-persistent bar slides out on hover, only where this
+            // screen shows the bar at all.
+            if screen.show_bar && !config.bar.persistent && config.bar.show_on_hover {
                 let reach = if screen.bar_hovered {
                     full_bar
                 } else {
@@ -7276,6 +7290,9 @@ impl App {
                     screen.bar_hovered = hovered;
                     screen.dirty = true;
                 }
+            } else if screen.bar_hovered {
+                screen.bar_hovered = false;
+                screen.dirty = true;
             }
         }
         if wanted_keyboard {

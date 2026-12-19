@@ -19,7 +19,6 @@ use norbanner_theme::Palette;
 use windows::{
     Win32::{
         Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM},
-        Graphics::Gdi::HMONITOR,
         System::LibraryLoader::GetModuleHandleW,
         UI::{
             Input::KeyboardAndMouse::{
@@ -323,6 +322,14 @@ pub struct Screen {
     /// The bar's width while it slides in and out (non-persistent bar).
     bar_width: Anim,
     pub bar_hovered: bool,
+    /// Stable id of the monitor (device interface path), for `bar.monitors`.
+    pub monitor_id: String,
+    /// Whether Windows reports this as its main monitor.
+    pub primary: bool,
+    /// Whether this screen shows the bar (`bar.monitors`): without it, the
+    /// frame fills the bar's edge and nothing of the bar is drawn or takes
+    /// drops.
+    pub show_bar: bool,
     /// 1 while a full-screen app is in front: the frame folds away.
     fullscreen: Anim,
     pub is_fullscreen: bool,
@@ -383,6 +390,9 @@ impl Screen {
     /// dragged app is pinned. A bar that slides away still takes drops on
     /// its edge.
     pub fn over_bar(&self, x: f32, y: f32, side: norbanner_config::Side) -> bool {
+        if !self.show_bar {
+            return false;
+        }
         let (w, h) = self.placements.size;
         let depth = self.placements.bar_width.max(32.0);
         match side {
@@ -394,8 +404,12 @@ impl Screen {
     }
 
     /// Where something let go at a logical point lands: a folder when over
-    /// its tile or its open gallery, else the bar's pins.
+    /// its tile or its open gallery, else the bar's pins. Nothing lands on
+    /// a screen whose bar is hidden.
     pub fn drop_at(&self, x: f32, y: f32, side: Side) -> Option<BarDrop> {
+        if !self.show_bar {
+            return None;
+        }
         let tile = self
             .bar_state
             .folder_tiles
@@ -495,6 +509,9 @@ impl Screen {
             top_shared: false,
             bar_width: Anim::new(-1.0),
             bar_hovered: false,
+            monitor_id: String::new(),
+            primary: false,
+            show_bar: true,
             fullscreen: Anim::new(0.0),
             is_fullscreen: false,
             hits: Vec::new(),
@@ -679,13 +696,19 @@ impl Screen {
         let (w, h) = self.logical_size();
         let fs = self.fullscreen.value(now).clamp(0.0, 1.0);
         let border = config.border.thickness * (1.0 - fs);
+        if !self.show_bar {
+            // No bar on this monitor: the hole closes to the frame alone
+            // and none of the bar's old hit areas outlive it.
+            self.bar_hovered = false;
+            self.bar_state.clear();
+        }
         let full_bar = bar::width(t.bar_inner, config.border.thickness, t.padding.small);
-        let bar_target = if config.bar.persistent || self.bar_hovered {
+        let bar_target = if self.show_bar && (config.bar.persistent || self.bar_hovered) {
             full_bar
         } else {
             config.border.thickness
         } * (1.0 - fs);
-        if self.bar_width.target() < 0.0 {
+        if self.bar_width.target() < 0.0 || !self.show_bar {
             self.bar_width.snap(bar_target);
         } else {
             let curve = if bar_target > self.bar_width.target() {
@@ -1296,6 +1319,7 @@ impl Screen {
         let bar_state = &mut self.bar_state;
         let dash_state = &self.dash_state;
         let monitor = self.monitor;
+        let show_bar = self.show_bar;
         let mixer_open = self.mixer.wanted;
         let window_app = self.window_app.clone();
         let open_folder = bar_state
@@ -1330,7 +1354,7 @@ impl Screen {
                 Side::Top => Rect::new(0.0, 0.0, w, placements.bar_width),
                 Side::Bottom => Rect::new(0.0, h - placements.bar_width, w, placements.bar_width),
             };
-            if placements.bar_width > config.border.thickness + 1.0 {
+            if show_bar && placements.bar_width > config.border.thickness + 1.0 {
                 let full = bar::width(
                     tokens.bar_inner,
                     config.border.thickness,
@@ -1353,7 +1377,7 @@ impl Screen {
                 ui.p.unclip();
             }
             // An app held over the bar: the bar lights up where it lands.
-            if drop_hint == Some(BarDrop::Pins) {
+            if show_bar && drop_hint == Some(BarDrop::Pins) {
                 let lit = bar_rect.inset(3.0);
                 let radius = lit.w.min(lit.h) / 2.0;
                 ui.p.glow(lit, radius, palette.primary.with_alpha(0.55), 14.0);
@@ -1715,11 +1739,6 @@ impl Drop for Screen {
             let _ = DestroyWindow(self.hwnd);
         }
     }
-}
-
-/// The HMONITOR as an isize key.
-pub fn monitor_key(monitor: HMONITOR) -> isize {
-    monitor.0 as isize
 }
 
 #[cfg(test)]

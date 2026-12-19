@@ -88,6 +88,22 @@ impl BarState {
     pub fn animating(&self, now: Instant) -> bool {
         self.selector.animating(now)
     }
+
+    /// Forgets where its items were last drawn: for a screen whose bar is
+    /// hidden, so none of its hover spots or drop targets linger.
+    pub fn clear(&mut self) {
+        self.app_tiles.clear();
+        self.tray = None;
+        self.network = None;
+        self.bluetooth = None;
+        self.keyboard = None;
+        self.battery = None;
+        self.power = None;
+        self.folder_tiles.clear();
+        self.add_folder = None;
+        self.folder_open = None;
+        self.hidden.clear();
+    }
 }
 
 /// The bar's full width for these tokens and border.
