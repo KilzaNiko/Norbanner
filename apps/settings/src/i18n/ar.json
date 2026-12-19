@@ -153,6 +153,8 @@
   "osdHint": "منزلقات عند تغيّر المستوى، على الحافة اليمنى، أو اليسرى إذا كان الشريط على اليمين.",
   "osdPosition": "الموضع على الحافة",
   "osdPositionHint": "يفتحها إبقاء المؤشر هناك؛ ويبقى باقي الحافة حرًا لأشرطة التمرير.",
+  "volumeIconOpensMixer": "Open the mixer when clicking the volume icon",
+  "volumeIconOpensMixerHint": "If the volume icon was off in the bar, it is turned on automatically.",
   "osdTop": "أعلى",
   "osdCenter": "الوسط",
   "osdBottom": "أسفل",

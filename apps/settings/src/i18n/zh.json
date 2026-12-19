@@ -153,6 +153,8 @@
   "osdHint": "电平变化时在右边缘显示滑块；任务栏在右侧时显示在左边缘。",
   "osdPosition": "边缘上的位置",
   "osdPositionHint": "指针停在那里时打开；边缘其余部分留给滚动条。",
+  "volumeIconOpensMixer": "Open the mixer when clicking the volume icon",
+  "volumeIconOpensMixerHint": "If the volume icon was off in the bar, it is turned on automatically.",
   "osdTop": "顶部",
   "osdCenter": "居中",
   "osdBottom": "底部",

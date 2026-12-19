@@ -79,6 +79,10 @@ pub enum Action {
     MixerMute(u64),
     /// Opens or closes the volume mixer beside the volume slider.
     ToggleMixer,
+    /// The bar's volume icon when it is set to open the mixer: shows the
+    /// sliders on the pointer's screen and toggles the mixer beside them
+    /// (a second click closes it), as `ToggleMixer` with the OSD.
+    OpenVolumeMixer,
     /// Makes this sound device (an endpoint id) Windows' default.
     SetAudioDevice(String),
     /// Starts or stops listening to the microphone in the mixer.

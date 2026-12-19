@@ -5071,6 +5071,27 @@ impl App {
                     self.request_mixer_refresh(Instant::now());
                 }
             }
+            Action::OpenVolumeMixer => {
+                // The bar's volume icon with its mixer option on: the sliders
+                // come out on the pointer's screen and the mixer toggles
+                // beside them (a second click closes it), as ToggleMixer with
+                // the OSD showing.
+                self.show_osd();
+                let (scale, now) = (self.config.appearance.anim(), Instant::now());
+                let mut opened = false;
+                if let Some(i) = self.pointer_screen() {
+                    let screen = &mut self.screens[i];
+                    let open = !screen.mixer.wanted;
+                    screen.mixer.set(open, scale, now);
+                    screen.dirty = true;
+                    opened = open;
+                }
+                // Fresh levels as it opens, as ToggleMixer does.
+                self.mixer_asked = None;
+                if opened {
+                    self.request_mixer_refresh(Instant::now());
+                }
+            }
             Action::OpenSettings => {
                 self.close_keyboard_drawers();
                 if !self.config.launcher.settings_seen {
