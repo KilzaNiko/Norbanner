@@ -257,7 +257,14 @@ fn frame_cost() -> Result<()> {
                 now: Instant::now(),
                 layer: palette.surface_container,
             };
-            widgets::draw_moving(&mut ui, bounds, &all, &moving, (palette, palette, true));
+            widgets::draw_moving(
+                &mut ui,
+                bounds,
+                &all,
+                &moving,
+                (palette, palette, true),
+                widgets::DeskView::default(),
+            );
         });
     });
     // Drawn in parts or whole, the picture is the same: a still moment of a
@@ -317,7 +324,14 @@ fn frame_cost() -> Result<()> {
                     };
                     widgets::draw(&mut ui, bounds, &all, widgets::DeskView::default(), extras);
                 } else {
-                    widgets::draw_moving(&mut ui, bounds, &all, &moving, palettes);
+                    widgets::draw_moving(
+                        &mut ui,
+                        bounds,
+                        &all,
+                        &moving,
+                        palettes,
+                        widgets::DeskView::default(),
+                    );
                 }
             };
             if whole || n < 2 {

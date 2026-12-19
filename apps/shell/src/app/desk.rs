@@ -268,7 +268,13 @@ impl App {
     pub(super) fn widget_space(&self, desk: &DesktopLayer) -> (Rect, Rect) {
         let bounds = desk.bounds();
         let tokens = Tokens::for_scale(&self.config, desk.scale);
-        (bounds, widgets::safe_area(&self.config, &tokens, bounds))
+        let safe = widgets::safe_area_with_bar(
+            &self.config,
+            &tokens,
+            bounds,
+            self.screen_shows_bar(desk.monitor),
+        );
+        (bounds, safe)
     }
 
     /// Where desktop icons go: Windows' work area, but never under the bar
@@ -724,8 +730,14 @@ impl App {
             panel_scroll: self.desk_panel_scroll,
             list: self.desk_list,
             list_scroll: self.desk_list_scroll,
+            no_bar: false,
         };
         let numbers: Vec<u32> = (0..self.desks.len()).map(|i| self.desk_number(i)).collect();
+        let no_bars: Vec<bool> = self
+            .desks
+            .iter()
+            .map(|desk| !self.screen_shows_bar(desk.monitor))
+            .collect();
         let palette = self.theme.palette;
         let other = self.theme_other.palette;
         let dark = self.theme.dark;
@@ -826,6 +838,7 @@ impl App {
             let state = &self.state;
             let view = DeskView {
                 screen: numbers[i],
+                no_bar: no_bars[i],
                 ..view
             };
             let mut glass = crate::ui::glass(config, &palette);
@@ -906,6 +919,7 @@ impl App {
     /// (or moves, when they are not `alone`), or another item sits too
     /// close to one of them.
     fn draw_moving_widgets(&mut self, i: usize, alone: bool, now: Instant) -> bool {
+        let no_bar = !self.screen_shows_bar(self.desks[i].monitor);
         let config = &self.config;
         let state = &self.state;
         let palettes = (
@@ -965,7 +979,18 @@ impl App {
                     now,
                     layer: palettes.0.surface_container,
                 };
-                widgets::draw_moving(&mut ui, bounds, &config.desktop.widgets, &moving, palettes);
+                let view = DeskView {
+                    no_bar,
+                    ..DeskView::default()
+                };
+                widgets::draw_moving(
+                    &mut ui,
+                    bounds,
+                    &config.desktop.widgets,
+                    &moving,
+                    palettes,
+                    view,
+                );
             });
         if let Err(error) = drawn {
             norbanner_shell::log::line(&format!("could not draw the desktop: {error:#}"));
