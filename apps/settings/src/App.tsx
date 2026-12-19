@@ -5,8 +5,9 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   checkUpdate, defaultConfig, forgetWallpaperPreview, getAutostart, installUpdate, loadConfig, loadWallpaperPreview, listFonts, logoPreview, merge,
   editDesktop, openReleaseNotes, openRepository, pickLogo, saveConfig, schemePreview, setAutostart,
-  DESKTOP_ICON_SIZES, HOVER_EFFECTS, LYRICS_ANIMATIONS, VARIANTS, type Config, type DesktopIconSize, type HoverEffect, type LyricsAnimation, type Palette, type Patch, type UpdateInfo,
+  BAR_MONITOR_MODES, DESKTOP_ICON_SIZES, HOVER_EFFECTS, LYRICS_ANIMATIONS, VARIANTS, type BarMonitorMode, type Config, type DesktopIconSize, type HoverEffect, type LyricsAnimation, type Palette, type Patch, type UpdateInfo,
 } from "./config";
+import { BarMonitorList } from "./BarMonitors";
 import { Card, ColourInput, ListEditor, Row, Segmented, Select, Slider, Stepper, SubRow, Toggle, VisualChoices } from "./controls";
 import { LANGUAGE_OPTIONS, resolveLanguage, textsFor, type Texts } from "./i18n";
 import { UpdateBanner } from "./UpdateBanner";
@@ -421,6 +422,7 @@ export function App() {
     { section: "bar", label: t.barPersistent, hint: t.barPersistentHint, target: "bar-position", keywords: "bar persistent siempre visible" },
     { section: "bar", label: t.barSide, target: "bar-position", keywords: "bar side position izquierda derecha arriba abajo" },
     { section: "bar", label: t.barCentered, target: "bar-position", keywords: "bar centered centrada" },
+    { section: "bar", label: t.barMonitors, hint: t.barMonitorsHint, target: "bar-position", keywords: "bar monitors monitor pantalla screen principal primary selected elegir" },
     { section: "bar", label: t.barLogo, target: "bar-logo", keywords: "logo icon imagen" },
     { section: "bar", label: t.barEntries, target: "bar-elements", keywords: "bar items elementos iconos" },
     { section: "bar", label: t.workspaces, target: "bar-workspaces", keywords: "workspaces escritorios spaces" },
@@ -839,6 +841,19 @@ export function App() {
           <Toggle label={t.barCentered} checked={config.bar.centered ?? false}
             onChange={(centered) => change({ bar: { centered } })} />
         </Row>
+        <Row label={t.barMonitors} hint={t.barMonitorsHint}>
+          <Select<BarMonitorMode> label={t.barMonitors} value={config.bar.monitors?.mode ?? "all"}
+            options={BAR_MONITOR_MODES.map((mode) => ({
+              value: mode,
+              label: mode === "primary" ? t.barMonitorsPrimary
+                : mode === "selected" ? t.barMonitorsSelected : t.barMonitorsAll,
+            }))}
+            onChange={(mode) => change({ bar: { monitors: { mode } } })} />
+        </Row>
+        <SubRow open={config.bar.monitors?.mode === "selected"} label={t.barMonitorsChoose}
+          hint={t.barMonitorsChooseHint} stacked>
+          <BarMonitorList t={t} config={config} change={change} />
+        </SubRow>
         <Row label={t.replaceTaskbar} hint={t.replaceTaskbarHint}>
           <Toggle label={t.replaceTaskbar} checked={config.general.replaceTaskbar}
             onChange={(replaceTaskbar) => change({ general: { replaceTaskbar } })} />
